@@ -5,12 +5,20 @@
 //
 // URL fragments pick a page and a language: #history, #pair, #mcp, #settings, #en. More:
 // #pair-trouble (a phone that cannot get through), #mcp-code-key (an assistant, and a
-// token just made), #welcome (the first-launch steps).
+// token just made), #welcome (the first-launch steps), #item (the overview with the trend
+// of a checkup item open), #lin and #mum (another person's data), #empty (no phone paired,
+// no data).
+//
+// On the desktop the fragment is the first argument, and HEALTHFOLIO_PREVIEW_SHOT=file.png
+// draws the window into that file without opening one (#dark for the dark look):
+//
+//	HEALTHFOLIO_PREVIEW_SHOT=overview.png go run ./cmd/healthsync-preview '#en-dark'
 package main
 
 import (
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -20,20 +28,35 @@ import (
 
 func main() {
 	var win *mygo.Window
+	// drawn stands in for the main thread when the window is only drawn into a picture
+	var drawn sync.Mutex
 	update := func(fn func()) {
-		if win == nil {
+		switch {
+		case shotPath() != "":
+			drawn.Lock()
 			fn()
-			return
+			drawn.Unlock()
+		case win == nil:
+			fn()
+		default:
+			win.Update(fn)
 		}
-		win.Update(fn)
 	}
 	s := desktop.NewSample(update)
 	frag := fragment()
 	// #pair-trouble: the pairing page as when the phone cannot get through
 	s.PairTrouble = strings.Contains(frag, "trouble")
+	s.Empty = strings.Contains(frag, "empty")
 	app := desktop.New(s, !strings.Contains(frag, "en"))
-	mygo.App.WhenReady(func() {
-		win = mygo.NewWindow(mygo.WindowOptions{Title: "Healthfolio", Width: 1080, Height: 720, Content: ui.View(app.View)})
+	setup := func() {
+		for _, p := range []string{"lin", "mum"} {
+			if strings.Contains(frag, p) {
+				app.DemoPerson(p)
+			}
+		}
+		if strings.Contains(frag, "item") {
+			app.DemoTrend()
+		}
 		if strings.Contains(frag, "demo") {
 			// a sync arrives after 3 s, and on #pair-demo a phone pairs after 6 s
 			go func() {
@@ -78,6 +101,19 @@ func main() {
 			}
 		}
 		app.Refresh()
+	}
+	if path := shotPath(); path != "" {
+		drawn.Lock()
+		setup()
+		drawn.Unlock()
+		if err := shoot(path, app.View, &drawn, strings.Contains(frag, "dark")); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	mygo.App.WhenReady(func() {
+		win = mygo.NewWindow(mygo.WindowOptions{Title: "Healthfolio", Width: 1080, Height: 720, Content: ui.View(app.View)})
+		setup()
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

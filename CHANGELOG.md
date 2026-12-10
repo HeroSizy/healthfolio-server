@@ -5,6 +5,21 @@ main. The desktop app shows the section of a new version in its update window.
 
 ## Unreleased
 
+The overview leads with your checkups instead of sync statistics.
+
+- First, what the latest checkup found outside its reference range: the item, its value,
+  the range, and whether it is high or low. Then the latest reports with how many items are
+  out of range, and a few items as small lines from checkup to checkup, the ones out of
+  range first.
+- Click an item to see it across all your checkups: a line with the reference range behind
+  it, and every result with the report it came from.
+- Syncing is one line at the top: up to date, or what is in the way (a phone that stays
+  away, a sync that failed, no phone paired). The phones, the records per day and the
+  storage are further down the page, as before; the four number tiles are gone.
+- With no checkups yet, the overview and the Checkups page say how reports get here (import
+  them in the iPhone app, then sync), with a button to pair when no iPhone is paired. The
+  health data from the iPhone shows right under that.
+
 Easier first days: pairing, staying on, and connecting an AI assistant say what is wrong
 instead of failing quietly.
 

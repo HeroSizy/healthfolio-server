@@ -13,71 +13,7 @@ import (
 
 // ---------------------------------------------------------------- overview
 
-func (a *App) overviewPage(c *ui.Context, pal *palette) {
-	o := a.ov
-	a.header(c, pal, a.t("概览", "Overview"), a.t("iPhone 同步到这台电脑的健康数据", "Health data your iPhone syncs to this computer"), nil)
-	a.personBar(c, pal)
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(4, a.gutter(), 22, a.gutter()).Gap(16).Children(func() {
-			// tiles
-			// two rows of two when the window is narrow, so the numbers are never cut short
-			ui.Row(c).Gap(12).Wrap().Children(func() {
-				last, lastHint := a.t("从未", "Never"), ""
-				if s := o.LastSync; s != nil {
-					last = ago(a.zh, s.Time)
-					dev := s.Device
-					if dev == "shared token" {
-						dev = a.t("共享令牌", "shared token")
-					}
-					if s.OK {
-						lastHint = fmt.Sprintf("%s · +%s", dev, num(float64(s.Added)))
-					} else {
-						lastHint = dev + " · " + a.t("失败", "failed")
-					}
-				}
-				a.tile(c, pal, "records", a.t("健康记录", "Records"), num(float64(o.Stats.Total)), plural(len(o.Stats.Types), a.zh, "种类型", "type"), 0)
-				a.tile(c, pal, "last", a.t("最近同步", "Last sync"), last, lastHint, 1)
-				a.tile(c, pal, "devices", a.t("已配对设备", "Paired devices"), itoa(o.Devices), "", 2)
-				a.tile(c, pal, "reports", a.t("体检报告", "Checkups"), itoa(o.Reports), "", 3)
-			})
-			a.phonesSection(c, pal)
-			// activity
-			a.section(c, pal, a.t("每天的记录", "Records per day"), a.t("最近 30 天，按数据本身的日期", "Last 30 days, by the day they were taken"), nil, func() {
-				a.activityChart(c, pal, o.Activity)
-			})
-			// types + daily chart
-			// side by side, or one above the other in a narrow window
-			pair := ui.Row(c).Gap(16).AlignItems(ui.Stretch)
-			half := func(grow float32) ui.Element { return ui.Column(c).Grow(grow).Basis(0).MinWidth(0) }
-			if a.narrow {
-				pair = ui.Column(c).Gap(16)
-				half = func(float32) ui.Element { return ui.Column(c).MinWidth(0) }
-			}
-			pair.Children(func() {
-				half(1).Children(func() {
-					a.section(c, pal, a.t("数据类型", "Data types"), "", nil, func() { a.typesList(c, pal) })
-				})
-				half(1.4).Children(func() {
-					title := a.t("选择一个类型", "Pick a type")
-					unit := ""
-					if a.selType != "" {
-						title = a.typeLabel(a.selType)
-						if len(a.daily) > 0 && a.daily[0].Unit != "" {
-							unit = a.daily[0].Unit
-						}
-					}
-					a.section(c, pal, title, unit, func() {
-						if ui.Segmented(c, &a.dayRange, "7d", "30d", "1y").Changed() {
-							go a.loadDaily()
-						}
-					}, func() { a.dailyChart(c, pal) })
-				})
-			})
-			a.familySection(c, pal)
-			a.storageSection(c, pal, o.Storage)
-		})
-	})
-}
+// The overview page is in home.go.
 
 var storageKinds = map[string][2]string{
 	"database": {"健康数据库", "Health database"}, "reports": {"体检报告", "Checkups"},
@@ -132,19 +68,6 @@ func bytesLabel(n int64) string {
 		return fmt.Sprintf("%.0f %s", f, units[i])
 	}
 	return fmt.Sprintf("%.1f %s", f, units[i])
-}
-
-// tile is a number with its label, rising in as the page opens.
-func (a *App) tile(c *ui.Context, pal *palette, key, label, value, hint string, i int) {
-	t := ui.Column(c.Key(key)).Grow(1).Basis(a.tileBasis()).MinWidth(0).Gap(3).Padding(14, 16).Radius(12).Background(pal.inset)
-	appear := t.AnimateTo("in", 1, ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.2}, Delay: time.Duration(i) * 60 * time.Millisecond})
-	t.Opacity(appear).Translate(0, (1-appear)*8)
-	t.Children(func() {
-		ui.Text(c, label).FontSize(12).TextColor(pal.textMuted).SingleLine()
-		ui.Text(c, value).FontSize(24).FontWeight(650).TextColor(pal.text).SingleLine().
-			ContentTransition(ui.ContentTransition{Numeric: true})
-		ui.Text(c, hint).FontSize(11).TextColor(pal.textFaint).SingleLine()
-	})
 }
 
 // section is a titled block inside the card.
@@ -687,7 +610,14 @@ func (a *App) reportsPage(c *ui.Context, pal *palette) {
 	a.header(c, pal, a.t("体检报告", "Checkups"), a.t("在 App 里导入的体检报告（PDF、照片 → 结构化数值）", "Reports imported in the app (PDF or photo → values)"), nil)
 	a.personBar(c, pal)
 	if len(a.reports) == 0 {
-		ui.Column(c).Grow(1).Padding(0, 22, 22, 22).Children(func() { a.empty(c, pal, a.t("还没有体检报告", "No checkups yet"), 200) })
+		ui.Column(c).Grow(1).Padding(4, a.gutter(), 22, a.gutter()).Children(func() {
+			if !a.homeReady {
+				a.empty(c, pal, a.t("正在读取…", "Loading…"), 200)
+				return
+			}
+			// how reports get here, as on the overview
+			a.checkupsEmpty(c, pal, homeEmpty(0, len(phoneStatuses(a.devices, time.Now()))))
+		})
 		return
 	}
 	cols := []ui.TableColumn{

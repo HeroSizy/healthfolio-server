@@ -59,6 +59,7 @@ func (a *App) choosePerson(p model.Person) {
 	a.person = key
 	a.selType, a.daily, a.typeFilter = "", nil, ""
 	a.reports, a.rv = nil, reportView{}
+	a.home, a.homeReady, a.trendKey = homeModel{}, false, ""
 	a.merging, a.mergeInto = "", ""
 	// show the name at once; the numbers follow
 	a.ov.Person = p

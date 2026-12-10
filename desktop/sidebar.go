@@ -127,6 +127,8 @@ func (a *App) topBar(c *ui.Context, pal *palette) {
 					if r.Clicked() && !sel {
 						a.page = it.id
 						a.Refresh()
+					} else if r.Clicked() && it.id == "overview" {
+						a.trendKey = ""
 					}
 				}
 			})
@@ -211,6 +213,8 @@ func (a *App) navRow(c *ui.Context, pal *palette, it navItem) {
 			a.resetForm()
 		}
 		a.Refresh()
+	} else if r.Clicked() && it.id == "overview" {
+		a.trendKey = "" // from an item's trend back to the overview itself
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/herosizy/healthsync-server/model"
@@ -28,6 +29,10 @@ type Sample struct {
 	// address beside the home one, and an attempt that was turned away (#pair-trouble).
 	PairTrouble bool
 	addr        string // the address picked for the QR code
+
+	// Empty shows the window as on a computer that was set up but has no phone paired and
+	// no data yet (#empty).
+	Empty bool
 
 	lastSync *model.LogEntry // set by SimulateSync
 	extra    int             // records added by SimulateSync
@@ -65,6 +70,13 @@ func wave(i int, base, amp float64) float64 {
 
 func (s *Sample) Overview(person string) model.Overview {
 	o := s.overview()
+	if s.Empty {
+		o.Stats, o.Activity, o.Devices, o.Reports, o.LastSync, o.MCPLocal = model.Stats{}, nil, 0, 0, nil, nil
+		o.Storage = model.Storage{}
+		o.Person = model.Person{ID: "me", Owner: true}
+		o.People = []model.Person{o.Person}
+		return o
+	}
 	o.People = s.people()
 	o.Person = o.People[0]
 	for _, p := range o.People {
@@ -161,7 +173,12 @@ func (s *Sample) Logs(limit int, before int64, kind string) ([]model.LogEntry, e
 	return out, nil
 }
 
-func (s *Sample) Devices() ([]model.Device, error) { return s.devices, nil }
+func (s *Sample) Devices() ([]model.Device, error) {
+	if s.Empty {
+		return nil, nil
+	}
+	return s.devices, nil
+}
 func (s *Sample) RevokeDevice(id int64) error {
 	for i := range s.devices {
 		if s.devices[i].ID == id {
@@ -183,9 +200,9 @@ func (s *Sample) RenameDevice(id int64, name string) error {
 }
 func (s *Sample) Reports(person string) ([]model.ReportRow, error) {
 	if person == "mum" {
-		return []model.ReportRow{{ID: "m", Date: "2026-09-02", Institution: "City hospital", Items: 38, Flagged: 4, Received: time.Now().AddDate(0, 0, -5).Format(time.RFC3339)}}, nil
+		return []model.ReportRow{{ID: "m", Date: "2026-09-02", Institution: "City hospital", Items: 38, Flagged: 3, Received: time.Now().AddDate(0, 0, -5).Format(time.RFC3339)}}, nil
 	}
-	if person == "lin" {
+	if person == "lin" || s.Empty {
 		return []model.ReportRow{}, nil
 	}
 	return []model.ReportRow{
@@ -195,22 +212,36 @@ func (s *Sample) Reports(person string) ([]model.ReportRow, error) {
 	}, nil
 }
 
-// sampleItems are the lines of the made-up checkup, top to bottom on its one page.
-var sampleItems = [][5]string{
-	{"Glucose (fasting)", "5.9", "mmol/L", "3.9-6.1", ""},
-	{"HbA1c", "6.1", "%", "4.0-6.0", "H"},
-	{"Total cholesterol", "5.6", "mmol/L", "<5.2", "H"},
-	{"LDL cholesterol", "3.7", "mmol/L", "<3.4", "H"},
-	{"HDL cholesterol", "1.3", "mmol/L", ">1.0", ""},
-	{"Triglycerides", "1.4", "mmol/L", "<1.7", ""},
-	{"ALT", "28", "U/L", "7-40", ""},
-	{"Creatinine", "82", "µmol/L", "59-104", ""},
+// sampleItems are the lines of the made-up checkup, top to bottom on its one page: name,
+// unit and range, then the value in the 2026, 2025 and 2024 reports ("H" after a value the
+// report flags as high).
+var sampleItems = [][6]string{
+	{"Glucose (fasting)", "mmol/L", "3.9-6.1", "5.9", "5.6", "5.3"},
+	{"HbA1c", "%", "4.0-6.0", "6.1 H", "5.9", "5.7"},
+	{"Total cholesterol", "mmol/L", "<5.2", "5.6 H", "5.4 H", "5.1"},
+	{"LDL cholesterol", "mmol/L", "<3.4", "3.7 H", "3.5 H", "3.2"},
+	{"HDL cholesterol", "mmol/L", ">1.0", "1.3", "1.2", "1.3"},
+	{"Triglycerides", "mmol/L", "<1.7", "1.4", "1.6", "1.9 H"},
+	{"ALT", "U/L", "7-40", "28", "31", "35"},
+	{"Creatinine", "µmol/L", "59-104", "82", "80", "79"},
 }
 
+// sampleReports are the made-up reports by id: the date, and which column of sampleItems
+// has the values.
+var sampleReports = map[string]struct {
+	date string
+	col  int
+}{"a": {"2026-10-18", 3}, "b": {"2025-10-11", 4}, "c": {"2024-09-27", 5}, "m": {"2026-09-02", 3}}
+
 func (s *Sample) ReportDetail(_, id string) (model.ReportDetail, error) {
-	rep := model.Report{ID: id, Date: "2026-10-18", Institution: "Annual checkup"}
+	r, ok := sampleReports[id]
+	if !ok {
+		return model.ReportDetail{}, fmt.Errorf("no report %q", id)
+	}
+	rep := model.Report{ID: id, Date: r.date, Institution: "Annual checkup"}
 	for i, it := range sampleItems {
-		rep.Items = append(rep.Items, model.ReportItem{Name: it[0], Value: it[1], Unit: it[2], Range: it[3], Flag: it[4],
+		value, flag, _ := strings.Cut(it[r.col], " ")
+		rep.Items = append(rep.Items, model.ReportItem{Name: it[0], Value: value, Unit: it[1], Range: it[2], Flag: flag,
 			Location: &model.ItemLocation{File: "report.pdf", Page: 0, X: 0.08, Y: 0.2 + 0.07*float64(i), W: 0.84, H: 0.05}})
 	}
 	return model.ReportDetail{Report: rep, Files: []model.ReportFile{{Name: "report.pdf", Size: 412_000, Type: "application/pdf"}}}, nil
@@ -267,7 +298,7 @@ func (s *Sample) people() []model.Person {
 	all := []model.Person{
 		{ID: "me", Name: "Zen", Owner: true, Records: 184_327 + s.extra, Reports: 3, Flagged: 3, LatestReport: "2026-10-18", LastReceived: ago(3 * time.Minute), Devices: 1},
 		{ID: "lin", Name: "Lin", Relation: "spouse", Records: 96_402, LastReceived: ago(40 * time.Minute), Devices: 1},
-		{ID: "mum", Name: "Mum", Relation: "mother", Birth: "1962-03-14", Sex: "female", Reports: 1, Flagged: 4, LatestReport: "2026-09-02"},
+		{ID: "mum", Name: "Mum", Relation: "mother", Birth: "1962-03-14", Sex: "female", Reports: 1, Flagged: 3, LatestReport: "2026-09-02"},
 	}
 	out := []model.Person{}
 	for _, p := range all {
@@ -361,7 +392,11 @@ func (s *Sample) AddToClaudeDesktop() model.ClaudeAdd {
 func (s *Sample) DashboardURL() string { return "http://127.0.0.1:8787/" }
 
 // Host
-func (s *Sample) Settings() model.Settings            { return s.settings }
+func (s *Sample) Settings() model.Settings {
+	v := s.settings
+	v.Onboarded = v.Onboarded || s.Empty // the first-launch guide is #welcome
+	return v
+}
 func (s *Sample) SaveSettings(v model.Settings) error { s.settings = v; return nil }
 func (s *Sample) Backend() (Backend, string)          { return s, "" }
 func (s *Sample) DefaultDataDir() string              { return "~/Library/Application Support/HealthSync" }

@@ -138,6 +138,21 @@ type App struct {
 	rv      reportView // the checkup report open, if any (report.go)
 	repPick int        // the row of the reports list just clicked, or -1
 
+	// the overview's checkups (home.go): what shows, whether the person's reports have
+	// loaded, the item whose trend is open ("" for none), and a click on the line about
+	// syncing that asks for the phones further down
+	home         homeModel
+	homeReady    bool
+	trendKey     string
+	revealPhones bool
+	demoTrend    bool
+	// the items of the latest reports as last read, for which list of reports, and when;
+	// only load touches these (loadHome)
+	homeSig      string
+	homeDetails  []model.Report
+	homeComplete bool
+	homeRead     time.Time
+
 	toast   string
 	loading sync.Mutex
 
@@ -199,6 +214,7 @@ func (a *App) load() {
 	logs, _ := b.Logs(200, 0, kinds[a.logKind])
 	devs, _ := b.Devices()
 	reps, _ := b.Reports(person)
+	details := a.loadHome(b, person, reps)
 	pend := b.Pending()
 	var pair *model.PairInfo
 	if p, ok := b.CurrentPair(); ok {
@@ -224,6 +240,10 @@ func (a *App) load() {
 		}
 		a.noticeChanges(ov, devs)
 		a.ov, a.logs, a.devices, a.reports, a.pending, a.daily = ov, logs, devs, reps, pend, daily
+		a.home, a.homeReady = buildHome(reps, details), true
+		if a.demoTrend && len(a.home.Attention) > 0 {
+			a.demoTrend, a.trendKey = false, a.home.Attention[0].Key
+		}
 		a.addrs, a.pairFail = addrs, pairFail
 		a.moreLogs = len(logs) == 200
 		a.setPair(pair)

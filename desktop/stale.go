@@ -93,7 +93,13 @@ func (a *App) phonesSection(c *ui.Context, pal *palette) {
 		if len(stale) == 0 {
 			return
 		}
-		ui.Column(c.Key("stale")).Gap(6).Padding(12, 14).Radius(10).Background(pal.warnSoft).Border(1, pal.warn.Alpha(0.35)).Children(func() {
+		why := ui.Column(c.Key("stale")).Gap(6).Padding(12, 14).Radius(10).Background(pal.warnSoft).Border(1, pal.warn.Alpha(0.35))
+		if a.revealPhones {
+			// the line about syncing at the top of the overview was clicked
+			why.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter, Animation: &ui.Smooth})
+			a.revealPhones = false
+		}
+		why.Children(func() {
 			for _, p := range stale {
 				ui.Text(c, a.t(
 					"「"+p.Device.Name+"」已经 "+itoa(p.Days)+" 天没有同步了",
