@@ -449,7 +449,7 @@ func (s *Server) people() []Person {
 //  4. else a new person.
 //
 // The owner's phone may manage the family; other phones may not. A phone paired again keeps
-// what it had.
+// what it had, unless it was revoked (see below).
 func (s *Server) pairPerson(req pairRequest) (n int64, family bool, err error) {
 	s.peopleMu.Lock()
 	defer s.peopleMu.Unlock()
@@ -457,13 +457,21 @@ func (s *Server) pairPerson(req pairRequest) (n int64, family bool, err error) {
 	if known && old.Scope == scopeDevice && old.PersonNum == 0 {
 		known = false // its person was deleted
 	}
+	ownerFree := !s.db.ownerClaimed() && s.db.phonesOf(ownerNum) == 0
+	// A phone the owner revoked keeps its person when it pairs again, but not the right
+	// to manage the family: neither the one it had, nor the one the owner's id gives.
+	// It has it again only as the first phone of an owner nobody has taken, or when the
+	// owner turns it on in the dashboard.
+	revoked := known && old.Revoked
 	keep := func(n int64) (int64, bool, error) {
+		if revoked {
+			return n, n == ownerNum && ownerFree, nil
+		}
 		if known && old.PersonNum == n {
 			return n, old.Family, nil
 		}
 		return n, n == ownerNum, nil
 	}
-	ownerFree := !s.db.ownerClaimed() && s.db.phonesOf(ownerNum) == 0
 	key := req.PersonID
 	if key == "" {
 		// an app that knows nothing of people: it keeps the person it had, or takes the
@@ -486,7 +494,8 @@ func (s *Server) pairPerson(req pairRequest) (n int64, family bool, err error) {
 		return keep(p.Num)
 	}
 	if known {
-		return old.PersonNum, old.Family, s.db.addPersonKey(key, old.PersonNum)
+		_, family, _ := keep(old.PersonNum)
+		return old.PersonNum, family, s.db.addPersonKey(key, old.PersonNum)
 	}
 	if ownerFree {
 		if err := s.db.addPersonKey(key, ownerNum); err != nil {

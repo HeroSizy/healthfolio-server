@@ -68,6 +68,12 @@ keeps the person it had, or takes `"me"` while no phone belongs to `"me"`. Any o
 phone becomes a new person named after the device, with `family: false`. Merge it into the
 right person in the dashboard if needed.
 
+A phone that was revoked in the dashboard and pairs again finds its person by the same
+steps, but gets `family: false`, whatever it had before and whatever `person_id` it sends.
+(The one exception is step 3: the first phone of `"me"`.) To give it back, the server owner
+turns on "Can manage the family" for this phone in the dashboard. The app needs nothing
+new: it shows what `family` in the answer says.
+
 The answer (from `/pair` and from `GET /pair/requests/{id}` when approved) has two more fields:
 
 ```json

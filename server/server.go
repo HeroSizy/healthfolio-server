@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 const (
@@ -807,18 +808,57 @@ func readPairRequest(r *http.Request) pairRequest {
 // cleanName is a device name as people should see it. Anyone on the network may ask to
 // pair, and the name they send is shown in the "allow?" dialog: line breaks could fake
 // more lines of that dialog, and direction overrides could show the text reversed.
+//
+// Removed: control characters; every format character (Unicode category Cf: direction
+// marks and overrides, zero-width characters, soft hyphen, word joiner, tag characters,
+// …); and the letters that draw nothing (the Hangul fillers, the combining grapheme
+// joiner, the blank Braille pattern). Line breaks and tabs become spaces, and spaces are
+// single.
+//
+// Kept: letters and marks of every script, and emoji. A zero-width joiner stays where it
+// joins two emoji (a family, a profession, a flag with a colour), so those still show as
+// one picture; anywhere else it goes, which changes the shape of a few joined letters in
+// Persian and the Indic scripts but not their meaning. Variation selectors stay: they
+// choose the coloured form of an emoji and the variant of a Han or Mongolian letter. The
+// flags of England, Scotland and Wales are written with tag characters and show as a
+// plain black flag.
 func cleanName(s string) string {
-	s = strings.Map(func(r rune) rune {
+	in := []rune(s)
+	out := make([]rune, 0, len(in))
+	for i, r := range in {
 		switch {
 		case r == '\n' || r == '\r' || r == '\t':
-			return ' '
-		case r < 32 || r == 0x7f || (r >= 0x80 && r < 0xa0),
-			r >= 0x200b && r <= 0x200f, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069, r == 0xfeff:
-			return -1
+			out = append(out, ' ')
+		case r == zeroWidthJoiner:
+			if len(out) > 0 && pictograph(out[len(out)-1]) && i+1 < len(in) && pictograph(in[i+1]) {
+				out = append(out, r)
+			}
+		case unicode.IsControl(r), unicode.Is(unicode.Cf, r), invisibleLetter(r):
+		default:
+			out = append(out, r)
 		}
-		return r
-	}, s)
-	return strings.Join(strings.Fields(s), " ")
+	}
+	return strings.Join(strings.Fields(string(out)), " ")
+}
+
+const zeroWidthJoiner = 0x200d
+
+// pictograph reports whether r is (part of) an emoji: a symbol, a skin tone, or the
+// selector that asks for the coloured form.
+func pictograph(r rune) bool {
+	if invisibleLetter(r) {
+		return false
+	}
+	return unicode.Is(unicode.So, r) || (r >= 0x1f3fb && r <= 0x1f3ff) || r == 0xfe0f || (r >= 0x1f000 && r <= 0x1faff)
+}
+
+// invisibleLetter reports whether r counts as a letter or mark but draws nothing.
+func invisibleLetter(r rune) bool {
+	switch r {
+	case 0x034f, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x3164, 0xffa0, 0x2800:
+		return true
+	}
+	return false
 }
 
 // issue makes a token for a phone that may pair and answers with it.

@@ -308,7 +308,23 @@ func (s *Server) handleDeleteChats(w http.ResponseWriter, r *http.Request) {
 // any; if one slips through it is dropped rather than written to disk.
 var secretKey = regexp.MustCompile(`(?i)(api[_-]?key|apikey|secret|password|passwd|token|credential|private[_-]?key|authorization|bearer)`)
 
-// dropSecrets removes secret-looking keys anywhere in v and returns their paths.
+var (
+	tokensKey   = regexp.MustCompile(`(?i)tokens`)
+	otherSecret = regexp.MustCompile(`(?i)(api[_-]?key|apikey|secret|password|passwd|credential|private[_-]?key|authorization|bearer)`)
+)
+
+// tokenCount reports whether key and value look like a number of language-model tokens
+// and not like a secret.
+func tokenCount(key string, value any) bool {
+	switch value.(type) {
+	case float64, bool, json.Number:
+		return tokensKey.MatchString(key) && !otherSecret.MatchString(key)
+	}
+	return false
+}
+
+// dropSecrets removes secret-looking keys anywhere in v, whatever their values are, and
+// returns their paths.
 func dropSecrets(v any, path string) []string {
 	var dropped []string
 	switch t := v.(type) {
@@ -318,7 +334,10 @@ func dropSecrets(v any, path string) []string {
 			if path != "" {
 				p = path + "." + k
 			}
-			if _, isStr := x.(string); secretKey.MatchString(k) && (isStr || x == nil) {
+			// whatever the value is: a key in a list, a number or an object is as secret.
+			// The one exception is a count of tokens (maxTokens: 4096), which is a
+			// setting people want back: a number or true/false under a name with "tokens".
+			if secretKey.MatchString(k) && !tokenCount(k, x) {
 				delete(t, k)
 				dropped = append(dropped, p)
 				continue
