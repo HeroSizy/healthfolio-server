@@ -1,0 +1,40 @@
+package desktop
+
+// Local is what only the desktop app can do, on the computer the server runs on: the web
+// dashboard's host does not have it, and the views that need it leave those parts out.
+type Local interface {
+	// OpenAtLogin reports whether the app starts when the user logs in; SetOpenAtLogin
+	// adds or removes that login item.
+	OpenAtLogin() bool
+	SetOpenAtLogin(on bool) error
+}
+
+// local is the host's Local side, or nil in the web dashboard.
+func (a *App) local() Local {
+	l, _ := a.host.(Local)
+	return l
+}
+
+// setLoginItem turns "start at login" on or off, off the main thread, and says how it went.
+func (a *App) setLoginItem(on bool) {
+	l := a.local()
+	if l == nil {
+		return
+	}
+	a.loginItem = on
+	go func() {
+		err := l.SetOpenAtLogin(on)
+		now := l.OpenAtLogin()
+		a.host.Update(func() {
+			a.loginItem = now
+			switch {
+			case err != nil:
+				a.toast = a.t("没能设置登录时启动：", "Couldn't set start at login: ") + err.Error()
+			case on:
+				a.toast = a.t("已设置：登录后 Healthfolio 会在后台自动启动", "Done: Healthfolio starts in the background when you log in")
+			default:
+				a.toast = a.t("已取消登录时启动", "Healthfolio no longer starts at login")
+			}
+		})
+	}()
+}

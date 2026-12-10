@@ -22,6 +22,7 @@ type Sample struct {
 
 	manualUpdates bool
 	mcpOff        bool
+	loginItem     bool
 
 	lastSync *model.LogEntry // set by SimulateSync
 	extra    int             // records added by SimulateSync
@@ -308,5 +309,7 @@ func (s *Sample) Update(fn func())                            { s.update(fn) }
 func (s *Sample) Updates() model.Updates {
 	return model.Updates{Version: "0.0.1", Supported: true, Automatic: !s.manualUpdates}
 }
-func (s *Sample) CheckForUpdates()            {}
-func (s *Sample) SetAutomaticUpdates(on bool) { s.manualUpdates = !on }
+func (s *Sample) OpenAtLogin() bool            { return s.loginItem }
+func (s *Sample) SetOpenAtLogin(on bool) error { s.loginItem = on; return nil }
+func (s *Sample) CheckForUpdates()             {}
+func (s *Sample) SetAutomaticUpdates(on bool)  { s.manualUpdates = !on }

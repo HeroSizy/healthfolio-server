@@ -15,6 +15,13 @@ func (a *App) resetForm() {
 		a.formPort = strconv.Itoa(a.form.Port)
 	}
 	a.formDirty, a.saveErr = false, ""
+	if l := a.local(); l != nil {
+		// asked off the main thread: the host answers through it
+		go func() {
+			on := l.OpenAtLogin()
+			a.host.Update(func() { a.loginItem = on })
+		}()
+	}
 }
 
 func (a *App) settingsPage(c *ui.Context, pal *palette) {
@@ -32,6 +39,18 @@ func (a *App) settingsPage(c *ui.Context, pal *palette) {
 		ui.Column(c).Padding(4, a.gutter(), 22, a.gutter()).Gap(18).Children(func() {
 			if a.saveErr != "" {
 				ui.Text(c, a.saveErr).FontSize(12).TextColor(pal.danger).Padding(10, 12).Radius(8).Background(pal.dangerSoft)
+			}
+			if a.local() != nil {
+				a.group(c, pal, a.t("通用", "General"), "", func() {
+					on := a.loginItem
+					a.settingRow(c, pal, a.t("登录时自动启动", "Start at login"),
+						a.t("开机登录后在后台运行，只留菜单栏（托盘）图标，电脑重启后 iPhone 也能照常同步。立即生效，不用点保存",
+							"Runs in the background after you log in, with only the menu bar (tray) icon, so the iPhone keeps syncing after a restart. Applies at once, no need to save"), func() {
+							if toggle(c, &on, pal).Changed() {
+								a.setLoginItem(on)
+							}
+						})
+				})
 			}
 			a.group(c, pal, a.t("存储位置", "Storage"), a.t("收到的数据会同时写到下面打开的每个位置", "Received data is written to every place turned on below"), func() {
 				// SQLite: always on, folder is choosable

@@ -112,6 +112,8 @@ type App struct {
 	formPort  string
 	formDirty bool
 	saveErr   string
+	// loginItem is whether the app starts at login, read when the settings open
+	loginItem bool
 
 	ob      onboarding
 	rv      reportView // the checkup report open, if any (report.go)

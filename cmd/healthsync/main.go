@@ -141,6 +141,24 @@ func (h *host) Updates() model.Updates {
 
 func (h *host) CheckForUpdates() { updater.CheckForUpdates() }
 
+// OpenAtLogin and SetOpenAtLogin are the system's own login item for this app (macOS:
+// System Settings › General › Login Items; Windows: the user's Run entry; Linux: an XDG
+// autostart entry), which MyGo adds and removes. A login launch starts without the window
+// (see ready).
+func (h *host) OpenAtLogin() bool { return mygo.App.OpenAtLogin() }
+
+func (h *host) SetOpenAtLogin(on bool) error {
+	err := mygo.App.SetOpenAtLogin(on)
+	if err != nil && on && !mygo.Updater.Enabled() && runtime.GOOS == "darwin" {
+		// a development build is a bare program, and macOS only takes an app as a login item
+		if isChinese() {
+			return fmt.Errorf("开发版不能加入登录项，请用安装好的 Healthfolio（%v）", err)
+		}
+		return fmt.Errorf("a development build can't be a login item; use the installed Healthfolio (%v)", err)
+	}
+	return err
+}
+
 // SetAutomaticUpdates checks in the background and installs what it finds, or neither.
 func (h *host) SetAutomaticUpdates(on bool) {
 	updater.SetAutomaticChecks(on)
@@ -225,9 +243,11 @@ func (h *host) ready() {
 			{Role: mygo.RoleWindowMenu},
 		}))
 	}
+	// Started by the system at login: only the menu bar (tray) icon, no window in the way.
+	atLogin := mygo.App.WasOpenedAtLogin()
 	h.win = mygo.NewWindow(mygo.WindowOptions{
 		Title: "Healthfolio", Width: 1040, Height: 700, MinWidth: 760, MinHeight: 520,
-		TitleBarStyle: mygo.TitleBarHidden, Content: ui.View(h.app.View),
+		TitleBarStyle: mygo.TitleBarHidden, Content: ui.View(h.app.View), Hidden: atLogin,
 	})
 	h.win.OnClose(func(e *mygo.CloseEvent) {
 		// Closing the window keeps the server running in the menu bar.
@@ -255,6 +275,10 @@ func (h *host) ready() {
 	}
 	go h.startServer()
 	go h.ticker()
+	if atLogin && h.tray != nil {
+		h.hide()
+		return
+	}
 	h.show()
 }
 

@@ -21,6 +21,8 @@ type onboarding struct {
 	devices int // paired devices when the pairing step opened
 	saving  bool
 	err     string
+	// noLogin: the "start at login" switch on the last step was turned off (it starts on)
+	noLogin bool
 }
 
 // decideOnboarding runs on the main thread after a load.
@@ -226,7 +228,23 @@ func (a *App) obDone(c *ui.Context, pal *palette) {
 			})
 		}
 	})
+	// offered once, here: without it the server is off after a restart and the phone's syncs
+	// fail with nobody noticing
+	if a.local() != nil {
+		login := !a.ob.noLogin
+		ui.Column(c).Padding(12, 14).Radius(12).Background(pal.inset).Children(func() {
+			a.settingRow(c, pal, a.t("登录时自动启动", "Start at login"),
+				a.t("电脑重启后也在后台运行，iPhone 才能一直同步。之后可以在「设置」里关掉", "Keeps running in the background after a restart, so the iPhone can always sync. You can turn it off in Settings"), func() {
+					if toggle(c, &login, pal).Changed() {
+						a.ob.noLogin = !login
+					}
+				})
+		})
+	}
 	a.obButtons(c, "", nil, a.t("开始使用", "Open Healthfolio"), false, func() {
+		if a.local() != nil && !a.ob.noLogin {
+			a.setLoginItem(true)
+		}
 		a.ob.show = false
 		a.page = "overview"
 		a.Refresh()
