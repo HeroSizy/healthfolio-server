@@ -220,7 +220,7 @@ func (a *App) mergeConfirm(c *ui.Context, pal *palette, b Backend, p model.Perso
 			}
 			if ui.Button(c, a.t("合并", "Merge")).TextColor(pal.danger).Clicked() {
 				if err := b.MergePeople(p.ID, into.ID); err != nil {
-					a.toast = err.Error()
+					a.toast = a.explain(err)
 				} else {
 					a.toast = a.t("已合并到 "+a.personName(into), "Merged into "+a.personName(into))
 				}
@@ -277,7 +277,7 @@ func (a *App) devicePerson(c *ui.Context, pal *palette, b Backend, d model.Devic
 				Tooltip(a.t("打开后，这台手机可以查看和上传全家每个人的数据", "On: this phone can read and send data for everyone in the family"))
 			if toggle(c, &on, pal).Changed() {
 				if err := b.SetDeviceFamily(d.ID, on); err != nil {
-					a.toast = err.Error()
+					a.toast = a.explain(err)
 				}
 				a.Refresh()
 			}
@@ -287,7 +287,7 @@ func (a *App) devicePerson(c *ui.Context, pal *palette, b Backend, d model.Devic
 
 func (a *App) moveDevice(b Backend, d model.Device, person string) {
 	if err := b.SetDevicePerson(d.ID, person); err != nil {
-		a.toast = err.Error()
+		a.toast = a.explain(err)
 		return
 	}
 	a.toast = a.t("已更改", "Changed")

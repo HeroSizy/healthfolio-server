@@ -187,7 +187,7 @@ func (a *App) save() {
 		err := a.host.SaveSettings(s)
 		a.host.Update(func() {
 			if err != nil {
-				a.saveErr = err.Error()
+				a.saveErr = a.explain(err)
 				return
 			}
 			a.formDirty, a.saveErr = false, ""

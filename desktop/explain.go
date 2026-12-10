@@ -14,3 +14,6 @@ func (a *App) explain(err error) string {
 
 // explainText is explain for an error that arrived as text.
 func (a *App) explainText(msg string) string { return explain.Explain(a.zh, msg) }
+
+// explainShort is an error in a few words, for the status under the sidebar.
+func (a *App) explainShort(msg string) string { return explain.Short(a.zh, msg) }

@@ -74,6 +74,35 @@ func looksLikePath(s string) bool {
 		(len(s) > 2 && s[1] == ':' && (s[2] == '\\' || s[2] == '/'))
 }
 
+// Short is msg in a few words, for a status line or a tooltip: "Port 8787 is in use".
+// An error it does not know is returned unchanged.
+func Short(zh bool, msg string) string {
+	kind, detail := Classify(msg)
+	t := func(z, e string) string {
+		if zh {
+			return z
+		}
+		return e
+	}
+	switch kind {
+	case Starting:
+		return t("正在启动…", "Starting…")
+	case PortInUse:
+		return strings.TrimSpace(t("端口 "+detail+" 被占用", "Port "+detail+" is in use"))
+	case PortDenied:
+		return t("不能使用端口 "+detail, "Port "+detail+" is not allowed")
+	case NotWritable:
+		return t("数据文件夹不可写", "Can't write to the data folder")
+	case DBLocked:
+		return t("数据库被别的程序占用", "The database is in use elsewhere")
+	case DiskFull:
+		return t("磁盘已满", "The disk is full")
+	case DBDamaged:
+		return t("数据库文件损坏", "The database file is damaged")
+	}
+	return msg
+}
+
 // Explain is msg in plain words with what to do next, followed by the original text in
 // brackets for whoever helps with it. An error it does not know is returned unchanged.
 func Explain(zh bool, msg string) string {

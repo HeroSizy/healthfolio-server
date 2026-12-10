@@ -34,7 +34,7 @@ func (a *App) setLoginItem(on bool) {
 			a.loginItem = now
 			switch {
 			case err != nil:
-				a.toast = a.t("没能设置登录时启动：", "Couldn't set start at login: ") + err.Error()
+				a.toast = a.t("没能设置登录时启动：", "Couldn't set start at login: ") + a.explain(err)
 			case on:
 				a.toast = a.t("已设置：登录后 Healthfolio 会在后台自动启动", "Done: Healthfolio starts in the background when you log in")
 			default:

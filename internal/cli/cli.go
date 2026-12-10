@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/herosizy/healthsync-server/internal/explain"
 	"github.com/herosizy/healthsync-server/internal/telemetry"
 	"github.com/herosizy/healthsync-server/server"
 )
@@ -72,8 +73,32 @@ func Main(args []string) {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
+		if h := hint(err.Error()); h != "" {
+			fmt.Fprintln(os.Stderr, h)
+		}
 		os.Exit(1)
 	}
+}
+
+// hint is what to do about the errors a first start most often ends in, in both languages
+// (a NAS's terminal does not say which its reader prefers); "" for any other error.
+func hint(msg string) string {
+	switch kind, detail := explain.Classify(msg); kind {
+	case explain.PortInUse:
+		return "hint: port " + detail + " is taken. Is another healthsync-server (or the Healthfolio app) already running? Else pick another with -port or HEALTHSYNC_PORT.\n" +
+			"提示：端口 " + detail + " 已被占用。是不是已经有一个 healthsync-server（或 Healthfolio App）在运行？否则用 -port 或 HEALTHSYNC_PORT 换一个端口。"
+	case explain.PortDenied:
+		return "hint: ports under 1024 need root. Use -port 8787 (or HEALTHSYNC_PORT).\n提示：1024 以下的端口需要 root。用 -port 8787（或 HEALTHSYNC_PORT）。"
+	case explain.NotWritable:
+		return "hint: this user can't write to the data folder. In Docker the mounted folder must belong to the container's user: sudo chown -R 1000:1000 ./data\n" +
+			"提示：当前用户写不了数据文件夹。Docker 里挂载的目录要属于容器的用户：sudo chown -R 1000:1000 ./data"
+	case explain.DBLocked:
+		return "hint: another program has health.db open (a second server, a SQLite tool). Close it and start again.\n" +
+			"提示：有别的程序打开着 health.db（另一个服务器、SQLite 工具）。关掉它再启动。"
+	case explain.DiskFull:
+		return "hint: the disk holding the data folder is full.\n提示：数据文件夹所在的磁盘满了。"
+	}
+	return ""
 }
 
 func serve(cfg *server.Config) error {

@@ -526,7 +526,7 @@ func (a *App) newPair(b Backend) {
 		p, err := b.NewPairCode()
 		a.host.Update(func() {
 			if err != nil {
-				a.toast = err.Error()
+				a.toast = a.explain(err)
 				return
 			}
 			a.setPair(&p)
@@ -638,7 +638,7 @@ func (a *App) renameRow(c *ui.Context, pal *palette, b Backend, d model.Device) 
 		save := ui.PrimaryButton(c, a.t("保存", "Save")).Disabled(name == "" || name == d.Name).Clicked()
 		if (save || submitted) && name != "" {
 			if err := b.RenameDevice(d.ID, name); err != nil {
-				a.toast = err.Error()
+				a.toast = a.explain(err)
 				return
 			}
 			a.renaming = 0

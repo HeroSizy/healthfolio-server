@@ -58,6 +58,17 @@ func TestExplain(t *testing.T) {
 	if got := Explain(false, "mkdir /Volumes/T7/health: permission denied"); !strings.Contains(got, "Can't write to /Volumes/T7/health") {
 		t.Errorf("got %s", got)
 	}
+	// a few words for a status line
+	for msg, want := range map[string][2]string{
+		raw:                                    {"端口 8787 被占用", "Port 8787 is in use"},
+		"database is locked (5) (SQLITE_BUSY)": {"数据库被别的程序占用", "The database is in use elsewhere"},
+		"starting…":                            {"正在启动…", "Starting…"},
+		"no such person":                       {"no such person", "no such person"},
+	} {
+		if zh, en := Short(true, msg), Short(false, msg); zh != want[0] || en != want[1] {
+			t.Errorf("Short(%q) = %q, %q; want %q, %q", msg, zh, en, want[0], want[1])
+		}
+	}
 	// an error it does not know is left alone
 	if got := Explain(true, "no such person"); got != "no such person" {
 		t.Errorf("got %s", got)

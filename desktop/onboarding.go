@@ -154,7 +154,7 @@ func (a *App) obSave(next func()) {
 		a.host.Update(func() {
 			a.ob.saving = false
 			if err != nil {
-				a.ob.err = err.Error()
+				a.ob.err = a.explain(err)
 				return
 			}
 			a.resetForm()
@@ -187,7 +187,7 @@ func (a *App) obPair(c *ui.Context, pal *palette) {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 			switch {
 			case b == nil:
-				ui.Text(c, why).FontSize(12).TextColor(pal.textMuted)
+				ui.Text(c, a.explainText(why)).FontSize(12).TextColor(pal.textMuted)
 				c.After(time.Second)
 			case a.pair == nil:
 				if ui.PrimaryButton(c, a.t("生成配对码", "New pairing code")).AlignSelf(ui.Start).Clicked() {

@@ -30,6 +30,7 @@ import (
 	"github.com/herosizy/healthsync-server/desktop"
 	"github.com/herosizy/healthsync-server/internal/claudecfg"
 	"github.com/herosizy/healthsync-server/internal/cli"
+	"github.com/herosizy/healthsync-server/internal/explain"
 	"github.com/herosizy/healthsync-server/internal/telemetry"
 	"github.com/herosizy/healthsync-server/model"
 	"github.com/herosizy/healthsync-server/server"
@@ -373,7 +374,7 @@ func (h *host) updateTray() {
 	}
 	tip := "Healthfolio"
 	if b, why := h.Backend(); b == nil {
-		tip += " — " + why
+		tip += " — " + explain.Short(isChinese(), why)
 	}
 	h.tray.SetToolTip(tip)
 }

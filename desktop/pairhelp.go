@@ -217,7 +217,7 @@ func (a *App) pickAddress(ac AddressChooser, ip string) {
 		err := ac.SetAddress(ip)
 		a.host.Update(func() {
 			if err != nil {
-				a.toast = err.Error()
+				a.toast = a.explain(err)
 			}
 		})
 		a.Refresh()

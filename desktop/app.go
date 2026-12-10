@@ -405,7 +405,7 @@ func (a *App) content(c *ui.Context, pal *palette) {
 func (a *App) stopped(c *ui.Context, pal *palette, why string) {
 	ui.Column(c).Fill().Center().Gap(10).Padding(40).Children(func() {
 		ui.Text(c, a.t("服务器没有运行", "The server isn't running")).FontSize(18).FontWeight(600)
-		ui.Text(c, why).TextColor(pal.textMuted).TextAlign(ui.Center).MaxWidth(420)
+		ui.Text(c, a.explainText(why)).TextColor(pal.textMuted).TextAlign(ui.Center).MaxWidth(480).Selectable()
 		if !a.web && ui.PrimaryButton(c, a.t("打开设置", "Open Settings")).Clicked() {
 			a.page = "settings"
 		}

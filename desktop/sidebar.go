@@ -249,7 +249,7 @@ func (a *App) status(c *ui.Context, pal *palette) {
 		})
 		sub := a.ov.BaseURL
 		if b == nil {
-			sub = why
+			sub = a.explainShort(why)
 		}
 		ui.Text(c, strings.TrimPrefix(sub, "http://")).FontSize(11).TextColor(pal.textMuted).MaxLines(2)
 	})

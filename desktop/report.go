@@ -60,7 +60,7 @@ func (a *App) openReport(id string) {
 				return
 			}
 			if err != nil {
-				a.rv.err = err.Error()
+				a.rv.err = a.explain(err)
 				return
 			}
 			a.rv.detail = &d
@@ -96,7 +96,7 @@ func (a *App) showPage(file string, n int) {
 			}
 			a.rv.loading = ""
 			if err != nil {
-				a.rv.pageErr = err.Error()
+				a.rv.pageErr = a.explain(err)
 				return
 			}
 			a.rv.bmp, a.rv.bmpKey, a.rv.file, a.rv.page, a.rv.pages = bmp, key, file, n, img.Pages
