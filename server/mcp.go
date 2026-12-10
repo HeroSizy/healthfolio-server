@@ -71,6 +71,10 @@ type mcpDB struct {
 	db  *sql.DB
 	dir string // the person's folder: chats/, settings/ (reports know their own folders)
 	who Person
+	// onlyOwn: the caller's token is for this one person. The sync history of the whole
+	// family is in the owner's database, so query_sql shows such a caller only the rows
+	// of its own person (see userQuery).
+	onlyOwn bool
 }
 
 // mcpScope is whom a caller may see: everyone, or one person.
@@ -169,6 +173,14 @@ func (m *MCP) visible(sc mcpScope) ([]Person, error) {
 // one there is; when there are several it asks for one, rather than guess (lenient: the
 // owner, for resources, which take no arguments).
 func (m *MCP) pick(sc mcpScope, key string, lenient bool) (*mcpDB, error) {
+	d, err := m.pickAny(sc, key, lenient)
+	if d != nil {
+		d.onlyOwn = !sc.all
+	}
+	return d, err
+}
+
+func (m *MCP) pickAny(sc mcpScope, key string, lenient bool) (*mcpDB, error) {
 	vis, err := m.visible(sc)
 	if err != nil {
 		return nil, err
@@ -532,42 +544,167 @@ func timeoutErr(ctx context.Context, err error) error {
 	return err
 }
 
-// hiddenTables hold the server's own bookkeeping, not health data: the paired devices (with
-// their token hashes and addresses) and the server's preferences. query_sql may not read them.
-var hiddenTables = map[string]bool{"devices": true, "prefs": true, "people": true, "person_keys": true, "person_claims": true}
+// readableTables are the tables query_sql may read: the health data and the sync history.
+// Everything else is refused, whatever it is called: the server's own tables (devices
+// with their token hashes and addresses, prefs, people and their ids), and SQLite's
+// tables that show the file itself (sqlite_dbpage, dbstat, sqlite_sequence, …), through
+// which the first would be readable too. The views daily and v_* are readable as well.
+var readableTables = map[string]bool{"records": true, "checkup": true, "reports": true, "sync_log": true}
 
-// sqlPolicy is the SQLite authorizer for query_sql: reading and computing only, nothing
-// from hiddenTables, no client addresses from sync_log, and no functions that touch
-// anything outside the database.
-func sqlPolicy(action sqlite.AuthorizerActionCode, arg1, arg2, _, _ string) sqlite.AuthorizerReturnCode {
-	switch action {
-	case sqlite.AuthSelect, sqlite.AuthRecursive:
-		return sqlite.AuthorizerOK
-	case sqlite.AuthRead:
-		t := strings.ToLower(arg1)
-		if hiddenTables[t] {
+func readableTable(name string) bool {
+	return readableTables[name] || name == "daily" || strings.HasPrefix(name, "v_")
+}
+
+// readableIndex reports whether name is an index of a readable table: they are named
+// <table>_<what>, or sqlite_autoindex_<table>_<n>.
+func readableIndex(name string) bool {
+	name = strings.TrimPrefix(name, "sqlite_autoindex_")
+	for t := range readableTables {
+		if strings.HasPrefix(name, t+"_") {
+			return true
+		}
+	}
+	return false
+}
+
+// sqlPolicy is the SQLite authorizer for query_sql of a caller who may see everyone:
+// reading and computing only, from readableTables and the views only, no client
+// addresses from sync_log, and no functions that touch anything outside the database.
+func sqlPolicy(action sqlite.AuthorizerActionCode, arg1, arg2, dbName, view string) sqlite.AuthorizerReturnCode {
+	return sqlPolicyFor("", nil)(action, arg1, arg2, dbName, view)
+}
+
+// storedObject reports whether name (lower case) is, or may be, something kept in the
+// database or built into SQLite, as opposed to a name the query made up itself.
+func storedObject(name string, stored map[string]bool) bool {
+	return stored[name] || name == "" || name == "dbstat" || name == "fsdir" || strings.HasPrefix(name, "sqlite_") ||
+		name == "devices" || name == "prefs" || name == "people" || name == "person_keys" || name == "person_claims" || name == "checkup_rebuild"
+}
+
+// sqlPolicyFor is sqlPolicy; with ownRows, the name of the connection's temporary view
+// over the caller's own rows of sync_log, the table itself is readable through that view
+// only (see userQuery). stored are the names of everything in the database (tables,
+// views, virtual table modules), lower case.
+func sqlPolicyFor(ownRows string, stored map[string]bool) sqlite.AuthorizerFn {
+	return func(action sqlite.AuthorizerActionCode, arg1, arg2, dbName, view string) sqlite.AuthorizerReturnCode {
+		switch action {
+		case sqlite.AuthSelect, sqlite.AuthRecursive:
+			return sqlite.AuthorizerOK
+		case sqlite.AuthRead:
+			t := strings.ToLower(arg1)
+			if dbName == "" && arg2 == "" && t != "sync_log" && !readableTable(t) && t != "sqlite_master" {
+				// "is there a row" (count(*), EXISTS) of something without a database: a
+				// CTE or subquery of the query's own, which may have any name, unless
+				// the name is one of a stored table
+				if storedObject(t, stored) {
+					return sqlite.AuthorizerDeny
+				}
+				return sqlite.AuthorizerOK
+			}
+			if strings.EqualFold(dbName, "temp") {
+				// only the two views userQuery made
+				if ownRows != "" && (t == "sync_log" || t == ownRows) {
+					return sqlite.AuthorizerOK
+				}
+				return sqlite.AuthorizerDeny
+			}
+			if dbName != "" && !strings.EqualFold(dbName, "main") {
+				return sqlite.AuthorizerDeny
+			}
+			switch {
+			case t == "sync_log":
+				if ownRows != "" && view != ownRows {
+					return sqlite.AuthorizerDeny // not through the view of the caller's own rows
+				}
+				if strings.EqualFold(arg2, "ip") {
+					return sqlite.AuthorizerIgnore // reads as NULL
+				}
+				return sqlite.AuthorizerOK
+			case readableTable(t), t == "sqlite_master", t == "json_each", t == "json_tree":
+				// sqlite_master (also called sqlite_schema) holds the definitions of all
+				// tables, which are in the source code anyway, and no data
+				return sqlite.AuthorizerOK
+			case strings.HasPrefix(t, "pragma_"):
+				return sqlite.AuthorizerOK // the pragma itself is asked about below
+			}
 			return sqlite.AuthorizerDeny
-		}
-		if t == "sync_log" && strings.EqualFold(arg2, "ip") {
-			return sqlite.AuthorizerIgnore // reads as NULL
-		}
-		return sqlite.AuthorizerOK
-	case sqlite.AuthFunction:
-		switch strings.ToLower(arg2) {
-		case "load_extension", "readfile", "writefile", "edit", "fts3_tokenizer", "sqlite_offset":
-			return sqlite.AuthorizerDeny
-		}
-		return sqlite.AuthorizerOK
-	case sqlite.AuthPragma:
-		switch strings.ToLower(arg1) {
-		case "table_info", "table_xinfo", "table_list", "index_list", "index_info", "index_xinfo", "foreign_key_list":
-			if hiddenTables[strings.ToLower(arg2)] {
+		case sqlite.AuthFunction:
+			switch strings.ToLower(arg2) {
+			case "load_extension", "readfile", "writefile", "edit", "fts3_tokenizer", "sqlite_offset":
 				return sqlite.AuthorizerDeny
 			}
 			return sqlite.AuthorizerOK
+		case sqlite.AuthPragma:
+			of := strings.ToLower(arg2)
+			switch strings.ToLower(arg1) {
+			case "table_list":
+				if of == "" || readableTable(of) {
+					return sqlite.AuthorizerOK
+				}
+			case "table_info", "table_xinfo", "index_list", "foreign_key_list":
+				if readableTable(of) {
+					return sqlite.AuthorizerOK
+				}
+			case "index_info", "index_xinfo":
+				if readableIndex(of) {
+					return sqlite.AuthorizerOK
+				}
+			}
 		}
+		return sqlite.AuthorizerDeny
 	}
-	return sqlite.AuthorizerDeny
+}
+
+// ownSyncLog puts two temporary views on conn, so that "sync_log" in a query means the
+// rows of person n only: sync_log -> <name> -> main.sync_log WHERE person n. The name in
+// the middle is random and returned: the policy lets main.sync_log be read through that
+// view only, and a query cannot name what it does not know (a CTE of its own called
+// sync_log would otherwise look the same to the authorizer). The returned function takes
+// the views away again.
+func ownSyncLog(ctx context.Context, conn *sql.Conn, n int64) (string, func() error, error) {
+	name := "own_" + randomHex(12)
+	// the connection is read-only for queries (query_only); temporary views are not in
+	// the database file, which stays opened read-only (mode=ro) throughout
+	run := func(stmts ...string) error {
+		for _, q := range append(append([]string{`PRAGMA query_only = 0`}, stmts...), `PRAGMA query_only = 1`) {
+			if _, err := conn.ExecContext(ctx, q); err != nil {
+				_, _ = conn.ExecContext(context.Background(), `PRAGMA query_only = 1`)
+				return err
+			}
+		}
+		return nil
+	}
+	drop := func() error {
+		ctx = context.Background() // also after the query's time is up
+		return run(`DROP VIEW IF EXISTS temp.sync_log`, `DROP VIEW IF EXISTS temp."`+name+`"`)
+	}
+	err := run(`DROP VIEW IF EXISTS temp.sync_log`,
+		fmt.Sprintf(`CREATE TEMP VIEW "%s" AS SELECT * FROM main.sync_log WHERE COALESCE(person_num, 1) = %d`, name, max(n, ownerNum)),
+		fmt.Sprintf(`CREATE TEMP VIEW sync_log AS SELECT * FROM temp."%s"`, name))
+	if err != nil {
+		_ = drop()
+		return "", nil, err
+	}
+	return name, drop, nil
+}
+
+// storedNames are the names of all tables, views, indexes and virtual table modules of
+// the connection, lower case.
+func storedNames(ctx context.Context, conn *sql.Conn) (map[string]bool, error) {
+	rs, err := conn.QueryContext(ctx, `SELECT lower(name) FROM sqlite_master UNION SELECT lower(name) FROM sqlite_temp_master UNION SELECT lower(name) FROM pragma_module_list`)
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	out := map[string]bool{}
+	for rs.Next() {
+		var n string
+		if err := rs.Scan(&n); err != nil {
+			return nil, err
+		}
+		out[n] = true
+	}
+	return out, rs.Err()
 }
 
 // userQuery runs SQL written by an AI assistant on its own connection, under sqlPolicy and
@@ -580,6 +717,26 @@ func (m *mcpDB) userQuery(q string) ([]map[string]any, error) {
 		return nil, err
 	}
 	defer conn.Close()
+	stored, err := storedNames(ctx, conn)
+	if err != nil {
+		return nil, timeoutErr(ctx, err)
+	}
+	ownRows := ""
+	if m.onlyOwn {
+		name, drop, err := ownSyncLog(ctx, conn, m.who.Num)
+		if err != nil {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			return nil, fmt.Errorf("the query could not be prepared: %w", err)
+		}
+		// runs after the policy is taken off again (defers run last first)
+		defer func() {
+			if drop() != nil {
+				_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			}
+		}()
+		ownRows = name
+	}
+	policy := sqlPolicyFor(ownRows, stored)
 	setAuth := func(fn sqlite.AuthorizerFn) error {
 		return conn.Raw(func(dc any) error {
 			r, ok := dc.(sqlite.AuthorizerRegisterer)
@@ -589,7 +746,7 @@ func (m *mcpDB) userQuery(q string) ([]map[string]any, error) {
 			return r.RegisterAuthorizer(fn)
 		})
 	}
-	if err := setAuth(sqlPolicy); err != nil {
+	if err := setAuth(policy); err != nil {
 		return nil, err
 	}
 	// the connection goes back to the pool afterwards: take the policy off again, or drop
@@ -601,7 +758,7 @@ func (m *mcpDB) userQuery(q string) ([]map[string]any, error) {
 	}()
 	rs, err := conn.QueryContext(ctx, q)
 	if err != nil {
-		if strings.Contains(err.Error(), "not authorized") {
+		if msg := err.Error(); strings.Contains(msg, "not authorized") || strings.Contains(msg, "authorization denied") || strings.Contains(msg, "prohibited") {
 			return nil, fmt.Errorf("not allowed: query_sql reads the health tables and views only (records, daily, checkup, reports, sync_log and the v_* views)")
 		}
 		return nil, timeoutErr(ctx, err)

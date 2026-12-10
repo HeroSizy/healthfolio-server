@@ -410,8 +410,9 @@ SELECT date, name, value, unit, flag FROM checkup ORDER BY date DESC;
 
 The database also has these tables:
 
-- `sync_log`: the sync history in the dashboard.
-- `devices`: the paired devices.
+- `sync_log`: the sync history in the dashboard. (An AI token made for one person reads
+  only that person's rows with `query_sql`.)
+- `devices`: the paired devices. (Not readable with `query_sql`.)
 - `reports`: the checkup reports.
 
 ## API
