@@ -58,6 +58,10 @@ type MCP struct {
 	// stdio transport only reads what exists)
 	ensure func(n int64) (*DB, error)
 
+	// uses notes when the stdio client used the server (mcp_uses.go); nil over HTTP, where
+	// the token's last_seen says it
+	uses *useNoter
+
 	mu  sync.Mutex
 	dbs map[int64]*sql.DB // read-only connections to the other people's databases
 }
@@ -331,6 +335,7 @@ func (m *MCP) HandleFor(sc mcpScope, raw []byte) *rpcResp {
 			ProtocolVersion string `json:"protocolVersion"`
 		}
 		_ = json.Unmarshal(req.Params, &p)
+		m.uses.initialize(req.Params)
 		v := mcpProtocol
 		if p.ProtocolVersion != "" && p.ProtocolVersion < mcpProtocol {
 			v = p.ProtocolVersion
@@ -358,6 +363,7 @@ func (m *MCP) HandleFor(sc mcpScope, raw []byte) *rpcResp {
 			resp.Error = &rpcErr{-32602, "invalid params"}
 			break
 		}
+		m.uses.used()
 		var out any
 		var err error
 		if p.Name == "list_people" {
@@ -733,6 +739,7 @@ func RunMCPStdio(cfg *Config) error {
 		return err
 	}
 	defer m.Close()
+	m.uses = &useNoter{write: stdioUseWriter(p), now: time.Now}
 	return m.ServeStdio(os.Stdin, os.Stdout)
 }
 

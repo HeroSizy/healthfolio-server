@@ -1,5 +1,7 @@
 package desktop
 
+import "github.com/herosizy/healthsync-server/model"
+
 // Local is what only the desktop app can do, on the computer the server runs on: the web
 // dashboard's host does not have it, and the views that need it leave those parts out.
 type Local interface {
@@ -7,6 +9,9 @@ type Local interface {
 	// adds or removes that login item.
 	OpenAtLogin() bool
 	SetOpenAtLogin(on bool) error
+	// AddToClaudeDesktop adds this app as an MCP server to the configuration of the Claude
+	// Desktop on this computer, and says what it did.
+	AddToClaudeDesktop() model.ClaudeAdd
 }
 
 // local is the host's Local side, or nil in the web dashboard.

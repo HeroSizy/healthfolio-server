@@ -52,7 +52,7 @@ func NewSample(update func(func())) *Sample {
 	return &Sample{update: update, devices: []model.Device{
 		{ID: 4, Name: "Lin's iPhone", Created: now.AddDate(0, 0, -3).Format(time.RFC3339), LastSeen: now.Add(-5*24*time.Hour - 3*time.Hour).Format(time.RFC3339), LastIP: "192.168.1.51",
 			Scope: "device", Person: "lin", PersonName: "Lin"},
-		{ID: 3, Name: "AI assistant", Created: now.Add(-2 * time.Hour).Format(time.RFC3339), LastSeen: now.Add(-20 * time.Minute).Format(time.RFC3339), LastIP: "192.168.1.20", Scope: "mcp"},
+		{ID: 3, Name: "Cursor", Created: now.Add(-2 * time.Hour).Format(time.RFC3339), LastSeen: now.Add(-20 * time.Minute).Format(time.RFC3339), LastIP: "192.168.1.20", Scope: "mcp"},
 		{ID: 2, Name: "iPhone", Created: now.AddDate(0, 0, -12).Format(time.RFC3339), LastSeen: now.Add(-3 * time.Minute).Format(time.RFC3339), LastIP: "192.168.1.42",
 			Scope: "device", Person: "me", PersonName: "Zen", Family: true},
 		{ID: 1, Name: "Old iPhone", Created: now.AddDate(0, -2, 0).Format(time.RFC3339), LastSeen: now.AddDate(0, 0, -40).Format(time.RFC3339), LastIP: "192.168.1.37", Revoked: true, Scope: "device"},
@@ -103,6 +103,7 @@ func (s *Sample) overview() model.Overview {
 			{Type: "HKQuantityTypeIdentifierOxygenSaturation", Count: 640}, {Type: "HKQuantityTypeIdentifierBodyMass", Count: 88},
 		}},
 		Activity: act, Devices: 2, Reports: 3, LastSync: &last, PairModes: []string{"dialog", "code"}, MCPEnabled: !s.mcpOff,
+		MCPLocal: []model.MCPUse{{Client: "claude-ai", LastUsed: now.Add(-2 * time.Minute).Format(time.RFC3339)}},
 		Storage: model.Storage{Total: 542_410_000, DiskFree: 187_300_000_000, DiskSize: 494_380_000_000, Parts: []model.StoragePart{
 			{Kind: "database", Bytes: 534_800_000, Files: 3, Path: "~/Library/Application Support/HealthSync/health.db"},
 			{Kind: "reports", Bytes: 7_350_000, Files: 9, Path: "~/Library/Application Support/HealthSync/reports"},
@@ -308,19 +309,41 @@ func (s *Sample) AnswerPending(string, bool) bool {
 }
 func (s *Sample) NewMCPToken(name string) (model.MCPConnect, error) {
 	tok := "hS3x9Qm2LkP0vT7wYc4RzA8n"
-	cfgs := []model.MCPConfig{
-		{ID: "claude_code", Title: "Claude Code", Text: fmt.Sprintf(`claude mcp add --transport http healthsync http://192.168.1.10:8787/mcp --header "Authorization: Bearer %s"`, tok)},
-		{ID: "json", Title: "JSON", Text: `{
-  "mcpServers": {
+	http := func(list string) string {
+		return `{
+  "` + list + `": {
     "healthsync": {
       "type": "http",
       "url": "http://192.168.1.10:8787/mcp",
       "headers": { "Authorization": "Bearer ` + tok + `" }
     }
   }
-}`},
+}`
 	}
+	cfgs := []model.MCPConfig{
+		{ID: "claude_code", Title: "Claude Code", Text: fmt.Sprintf(`claude mcp add --transport http healthsync http://192.168.1.10:8787/mcp --header "Authorization: Bearer %s"`, tok)},
+		{ID: "json", Title: "JSON", Text: http("mcpServers")},
+		{ID: "vscode", Title: "VS Code", Text: http("servers")},
+		{ID: "stdio_bridge", Title: "Claude Desktop", Text: `{
+  "mcpServers": {
+    "healthsync": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://192.168.1.10:8787/mcp", "--allow-http", "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer ` + tok + `" }
+    }
+  }
+}`},
+		{ID: "agent_prompt", Title: "Instructions for any AI agent", Text: "Connect to my personal health data through MCP (read-only).\n\n- Transport: Streamable HTTP, POST http://192.168.1.10:8787/mcp\n- Auth header: Authorization: Bearer " + tok},
+	}
+	now := time.Now().Format(time.RFC3339)
+	s.devices = append([]model.Device{{ID: int64(len(s.devices) + 20), Name: name, Created: now, LastSeen: now, LastIP: "127.0.0.1", Scope: "mcp"}}, s.devices...)
 	return model.MCPConnect{Name: "Home server", Token: tok, URL: "http://192.168.1.10:8787/mcp", ConfigList: cfgs}, nil
+}
+
+// AddToClaudeDesktop pretends the entry was written (preview only).
+func (s *Sample) AddToClaudeDesktop() model.ClaudeAdd {
+	p := "~/Library/Application Support/Claude/claude_desktop_config.json"
+	return model.ClaudeAdd{Path: p, Changed: true, Backup: p + ".backup-20261210-150405"}
 }
 func (s *Sample) DashboardURL() string { return "http://127.0.0.1:8787/" }
 

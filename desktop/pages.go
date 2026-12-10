@@ -1,7 +1,6 @@
 package desktop
 
 import (
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -649,85 +648,7 @@ func (a *App) renameRow(c *ui.Context, pal *palette, b Backend, d model.Device) 
 	})
 }
 
-// ---------------------------------------------------------------- MCP
-
-func (a *App) mcpPage(c *ui.Context, pal *palette) {
-	b, _ := a.host.Backend()
-	a.header(c, pal, a.t("AI 助手（MCP）", "AI Assistants (MCP)"), a.t("让 Claude 等 AI 助手只读查询你的健康数据", "Let Claude and other assistants read your health data"), nil)
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(4, a.gutter(), 22, a.gutter()).Gap(16).Children(func() {
-			on := a.ov.MCPEnabled
-			a.group(c, pal, a.t("访问权限", "Access"), "", func() {
-				sub := a.t("关掉后，所有 AI 助手都连不上，令牌保留，重新打开就能用", "When off, no assistant can connect. Tokens are kept and work again when you turn it back on")
-				a.settingRow(c, pal, a.t("允许 AI 助手读取健康数据", "Let AI assistants read health data"), sub, func() {
-					if toggle(c, &on, pal).Changed() && b != nil {
-						if err := b.SetMCPEnabled(on); err != nil {
-							a.toast = err.Error()
-						}
-						a.ov.MCPEnabled = on
-						a.mcp = nil
-						a.Refresh()
-					}
-				})
-			})
-			if !on {
-				return
-			}
-			ui.Row(c).Gap(16).AlignItems(ui.Center).Padding(18).Radius(14).Background(pal.inset).Children(func() {
-				ui.Column(c).Grow(1).Gap(6).Children(func() {
-					ui.Text(c, a.t("连接一个 AI 助手", "Connect an AI assistant")).FontSize(15).FontWeight(650)
-					ui.Text(c, a.t("每个助手用单独的令牌，可以在「配对和设备」里撤销。助手读到的数据会发给它的模型服务商。",
-						"Each assistant gets its own token, revocable under Pair & Devices. What it reads is sent to its model provider.")).
-						FontSize(12).TextColor(pal.textMuted)
-					ui.Text(c, a.ov.MCPURL).FontSize(12).Font("monospace").TextColor(pal.text).Selectable()
-				})
-				if ui.PrimaryButton(c, a.t("生成连接方式", "Create connection")).Clicked() && b != nil {
-					go func() {
-						m, err := b.NewMCPToken("AI assistant")
-						a.host.Update(func() {
-							if err != nil {
-								a.toast = err.Error()
-								return
-							}
-							a.mcp = &m
-						})
-					}()
-				}
-			})
-			if a.mcp != nil {
-				ui.Text(c, a.t("现在复制，之后不会再显示这个令牌。", "Copy it now: this token won't be shown again.")).FontSize(12).TextColor(pal.accent)
-				titles := map[string]string{"claude_code": "Claude Code", "json": a.t("JSON 配置（Cursor 等用 mcpServers 的客户端）", "JSON (Cursor and other mcpServers clients)"),
-					"vscode":       a.t("VS Code（.vscode/mcp.json）", "VS Code (.vscode/mcp.json)"),
-					"stdio_bridge": a.t("Claude Desktop（桥接）", "Claude Desktop (bridge)"), "agent_prompt": a.t("给任何 AI agent 的说明", "Instructions for any agent")}
-				for i, cfg := range a.mcp.ConfigList {
-					a.copyBlock(c, pal, i, firstNonEmpty(titles[cfg.ID], cfg.Title), cfg.Text)
-				}
-			}
-			if !a.web { // stdio is for assistants on the computer running the server
-				cmd, _ := json.Marshal(a.host.StdioCommand())
-				a.copyBlock(c, pal, 99, a.t("本机 stdio（不需要令牌，用的就是这个 App，不用另外安装）", "On this computer, over stdio (no token; uses this app, nothing else to install)"),
-					`{"mcpServers": {"healthsync": {"command": `+string(cmd)+`, "args": ["mcp"]}}}`)
-			}
-			a.group(c, pal, a.t("提示词、资源和 Skill", "Prompts, resources and skill"), "", func() {
-				ui.Text(c, a.t("连上后，AI 助手里可以直接选这些提示词：每周健康回顾、体检报告解读、睡眠分析、两个时间段对比。也能读取数据库结构、最新体检、近 7 天概况等资源。",
-					"Once connected, the assistant offers these prompts: weekly review, checkup review, sleep analysis, compare two periods. It can also read resources such as the database schema, the latest checkup and the last 7 days.")).
-					FontSize(12).TextColor(pal.textMuted)
-				ui.Text(c, a.t("Skill 告诉 AI 助手怎么查你的数据。用下面的命令装到 Claude Code：", "The skill tells the assistant how to query your data. Install it in Claude Code with this command:")).
-					FontSize(12).TextColor(pal.textMuted)
-			})
-			a.copyBlock(c, pal, 100, "Claude Code skill",
-				"mkdir -p ~/.claude/skills/healthsync && curl -fsSL "+strings.TrimSuffix(a.ov.MCPURL, "/mcp")+"/skill.md -o ~/.claude/skills/healthsync/SKILL.md")
-			if b != nil {
-				a.settingRow(c, pal, "SKILL.md", a.t("用于 Claude.ai、Claude Desktop 等其它客户端：复制后新建一个 skill", "For Claude.ai, Claude Desktop and other clients: copy it into a new skill"), func() {
-					if ui.Button(c, a.t("复制 SKILL.md", "Copy SKILL.md")).Clicked() {
-						a.host.Copy(b.SkillMD())
-						a.toast = a.t("已复制", "Copied")
-					}
-				})
-			}
-		})
-	})
-}
+// ---------------------------------------------------------------- MCP (the page is in mcppage.go)
 
 func (a *App) copyBlock(c *ui.Context, pal *palette, i int, title, text string) {
 	blk := ui.Column(c.Key(i)).Gap(6)

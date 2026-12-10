@@ -124,6 +124,25 @@ type MCPConfig struct {
 	Text  string `json:"text"`
 }
 
+// MCPUse is an AI assistant that connected over stdio: Client is the name it gave itself
+// (such as "claude-ai" for Claude Desktop), LastUsed when it last asked for something.
+type MCPUse struct {
+	Client   string `json:"client"`
+	LastUsed string `json:"last_used"`
+}
+
+// ClaudeAdd is how adding the server to Claude Desktop's configuration went. Problem is ""
+// when it worked, "not_installed" when Claude Desktop's folder is not on this computer,
+// "unreadable" when its configuration is not JSON (nothing is written then), or "failed";
+// Detail is the error's text.
+type ClaudeAdd struct {
+	Path    string // the configuration file
+	Changed bool   // false: the entry was there already
+	Backup  string // the copy of the file as it was, when it was changed
+	Problem string
+	Detail  string
+}
+
 // Output is one place received data is written to.
 type Output struct {
 	Kind  string `json:"kind"` // sqlite | csv | hook
@@ -151,6 +170,9 @@ type Overview struct {
 	Password     bool       `json:"password"`
 	MCPEnabled   bool       `json:"mcp_enabled"`
 	Storage      Storage    `json:"storage"`
+	// MCPLocal is the AI assistants on this computer that used the data over stdio (which
+	// needs no token), with when each last did.
+	MCPLocal []MCPUse `json:"mcp_local,omitempty"`
 	// Person is whose data Stats, Activity, Reports and LastSync are; People is everyone.
 	Person Person   `json:"person"`
 	People []Person `json:"people"`

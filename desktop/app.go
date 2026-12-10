@@ -102,11 +102,20 @@ type App struct {
 	addrs        []model.Address
 	pairHelpOpen bool
 	pending      []model.PendingPair
-	mcp          *model.MCPConnect
-	selType      string
-	daily        []model.DailyPoint
-	dayRange     int // index into dayRanges
-	typeFilter   string
+	// the AI assistants page (mcppage.go): which client's steps show, the tokens made in
+	// this session by client id (a token cannot be read back later), the client whose
+	// "new token" waits for a second click, and how adding to Claude Desktop went
+	mcpClient   int
+	mcpTokens   map[string]*model.MCPConnect
+	mcpReplace  string
+	mcpBusy     bool
+	mcpManual   bool
+	mcpAdvanced bool
+	claudeAdd   *model.ClaudeAdd
+	selType     string
+	daily       []model.DailyPoint
+	dayRange    int // index into dayRanges
+	typeFilter  string
 
 	logList  ui.ListState
 	devList  ui.ListState
@@ -459,11 +468,20 @@ func when(iso string) string {
 // DemoPairHelp opens the pairing checklist without the 20 seconds of waiting (preview only).
 func (a *App) DemoPairHelp() { a.pairHelpOpen = true }
 
-// DemoMCP fills the AI assistants page as if a token had just been made (preview only).
-func (a *App) DemoMCP() {
-	go func() {
-		b, _ := a.host.Backend()
-		m, _ := b.NewMCPToken("AI assistant")
-		a.host.Update(func() { a.mcp = &m })
-	}()
+// DemoMCP shows the AI assistants page for one client (by id, such as "claude_code"), as
+// if its token had just been made when token is set (preview only).
+func (a *App) DemoMCP(client string, token bool) {
+	for i, cl := range mcpClients {
+		if cl.id != client {
+			continue
+		}
+		a.mcpClient = i
+		if token {
+			go func() {
+				b, _ := a.host.Backend()
+				m, _ := b.NewMCPToken(cl.token)
+				a.host.Update(func() { a.mcpTokens = map[string]*model.MCPConnect{cl.id: &m} })
+			}()
+		}
+	}
 }

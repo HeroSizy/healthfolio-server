@@ -997,7 +997,7 @@ func (s *Server) overview(base string, p Person) model.Overview {
 		Started: s.started.Format(time.RFC3339), BaseURL: base, TailscaleURL: TailscaleURL(s.cfg.Port), MCPURL: base + "/mcp", DataDir: s.cfg.DataDir,
 		Outputs: outputs, Stats: st, Activity: act, Devices: active, Reports: len(reps),
 		PairModes: s.dialogModes(), Password: s.cfg.AdminPassword != "", MCPEnabled: s.db.MCPEnabled(),
-		Storage: s.storage(),
+		Storage: s.storage(), MCPLocal: s.db.mcpLocalUses(),
 	}
 	o.People = s.people()
 	o.Person = p

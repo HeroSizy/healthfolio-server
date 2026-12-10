@@ -10,6 +10,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -27,6 +28,7 @@ import (
 	"github.com/egoist/mygo/plugins/updater/native"
 	"github.com/egoist/mygo/ui"
 	"github.com/herosizy/healthsync-server/desktop"
+	"github.com/herosizy/healthsync-server/internal/claudecfg"
 	"github.com/herosizy/healthsync-server/internal/cli"
 	"github.com/herosizy/healthsync-server/internal/telemetry"
 	"github.com/herosizy/healthsync-server/model"
@@ -171,6 +173,30 @@ func (h *host) Update(fn func()) {
 		return
 	}
 	h.win.Update(fn)
+}
+
+// AddToClaudeDesktop adds this program, run with "mcp", to the MCP servers of the Claude
+// Desktop on this computer (internal/claudecfg: the file is backed up first, other keys
+// are kept, and nothing is written to a file that is not JSON).
+func (h *host) AddToClaudeDesktop() model.ClaudeAdd {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return model.ClaudeAdd{Problem: "failed", Detail: err.Error()}
+	}
+	path := claudecfg.Path(runtime.GOOS, home, os.Getenv("APPDATA"), os.Getenv("XDG_CONFIG_HOME"))
+	res, err := claudecfg.Add(path, h.StdioCommand(), []string{"mcp"}, time.Now())
+	out := model.ClaudeAdd{Path: res.Path, Changed: res.Changed, Backup: res.Backup}
+	var pe *claudecfg.ParseError
+	switch {
+	case err == nil:
+	case errors.Is(err, claudecfg.ErrNotInstalled):
+		out.Problem = "not_installed"
+	case errors.As(err, &pe):
+		out.Problem, out.Detail = "unreadable", pe.Err.Error()
+	default:
+		out.Problem, out.Detail = "failed", err.Error()
+	}
+	return out
 }
 
 // ---------------------------------------------------------------- server

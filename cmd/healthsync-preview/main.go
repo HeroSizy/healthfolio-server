@@ -3,7 +3,9 @@
 //
 //	go run github.com/egoist/mygo/cmd/mygo dev -web ./cmd/healthsync-preview
 //
-// URL fragments pick a page and a language: #history, #pair, #mcp, #settings, #en.
+// URL fragments pick a page and a language: #history, #pair, #mcp, #settings, #en. More:
+// #pair-trouble (a phone that cannot get through), #mcp-code-key (an assistant, and a
+// token just made), #welcome (the first-launch steps).
 package main
 
 import (
@@ -58,8 +60,16 @@ func main() {
 					}
 					_, _ = s.NewPairCode()
 				}
-				if p == "mcp" && strings.Contains(frag, "token") {
-					app.DemoMCP()
+				if p == "mcp" {
+					// #mcp-code, #mcp-cursor, #mcp-vscode, #mcp-other pick the assistant
+					// (Claude Desktop without one); "key" shows a token just made
+					client := "claude_desktop"
+					for key, id := range map[string]string{"code": "claude_code", "cursor": "cursor", "vscode": "vscode", "other": "other"} {
+						if strings.Contains(frag, key) {
+							client = id
+						}
+					}
+					app.DemoMCP(client, strings.Contains(frag, "key") || strings.Contains(frag, "token"))
 				}
 				return
 			}
