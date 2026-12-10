@@ -127,6 +127,10 @@ type App struct {
 	formPort  string
 	formDirty bool
 	saveErr   string
+	// changing the data folder (datafolder.go): what is in the two folders, asked before
+	// saving; and the copy under way ("" when none)
+	dataAsk  *model.DataFolders
+	dataBusy string
 	// loginItem is whether the app starts at login, read when the settings open
 	loginItem bool
 

@@ -60,6 +60,9 @@ func main() {
 					}
 					_, _ = s.NewPairCode()
 				}
+				if p == "settings" && strings.Contains(frag, "move") {
+					app.DemoDataFolder() // #settings-move: the data folder question
+				}
 				if p == "mcp" {
 					// #mcp-code, #mcp-cursor, #mcp-vscode, #mcp-other pick the assistant
 					// (Claude Desktop without one); "key" shows a token just made

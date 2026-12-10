@@ -143,6 +143,14 @@ type ClaudeAdd struct {
 	Detail  string
 }
 
+// DataFolders is the data folder in use and the one about to be chosen.
+type DataFolders struct {
+	From, To string
+	Same     bool // one folder, or one inside the other
+	FromData bool // the folder in use has a health.db
+	ToData   bool // the new folder already has a health.db
+}
+
 // Output is one place received data is written to.
 type Output struct {
 	Kind  string `json:"kind"` // sqlite | csv | hook

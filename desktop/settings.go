@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/herosizy/healthsync-server/model"
 )
 
 func (a *App) resetForm() {
@@ -29,7 +31,7 @@ func (a *App) settingsPage(c *ui.Context, pal *palette) {
 		if ui.Button(c, a.t("还原", "Revert")).Disabled(!a.formDirty).Clicked() {
 			a.resetForm()
 		}
-		if ui.PrimaryButton(c, a.t("保存并重启服务", "Save & Restart")).Disabled(!a.formDirty).Clicked() {
+		if ui.PrimaryButton(c, a.t("保存并重启服务", "Save & Restart")).Disabled(!a.formDirty || a.dataAsk != nil || a.dataBusy != "").Clicked() {
 			a.save()
 		}
 	})
@@ -40,6 +42,7 @@ func (a *App) settingsPage(c *ui.Context, pal *palette) {
 			if a.saveErr != "" {
 				ui.Text(c, a.saveErr).FontSize(12).TextColor(pal.danger).Padding(10, 12).Radius(8).Background(pal.dangerSoft)
 			}
+			a.dataFolderCard(c, pal)
 			if a.local() != nil {
 				a.group(c, pal, a.t("通用", "General"), "", func() {
 					on := a.loginItem
@@ -180,9 +183,35 @@ func (a *App) updatesGroup(c *ui.Context, pal *palette) {
 	})
 }
 
+// save saves the form. When it changes the data folder, the desktop app first asks what to
+// do with the data there is (datafolder.go).
 func (a *App) save() {
 	s := a.form
 	s.Onboarded = s.Onboarded || a.host.Settings().Onboarded
+	if l := a.local(); l != nil && s.DataDir != a.host.Settings().DataDir {
+		go func() {
+			f := l.DataFolders(s)
+			a.host.Update(func() {
+				if f.Same || !f.FromData {
+					a.saveNow(s) // one folder under two names, or nothing to move
+					return
+				}
+				a.dataAsk, a.saveErr = &f, ""
+			})
+		}()
+		return
+	}
+	a.saveNow(s)
+}
+
+// formToSave is the form as save would write it.
+func (a *App) formToSave() model.Settings {
+	s := a.form
+	s.Onboarded = s.Onboarded || a.host.Settings().Onboarded
+	return s
+}
+
+func (a *App) saveNow(s model.Settings) {
 	go func() {
 		err := a.host.SaveSettings(s)
 		a.host.Update(func() {

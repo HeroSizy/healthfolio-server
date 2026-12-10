@@ -340,6 +340,19 @@ func (s *Sample) NewMCPToken(name string) (model.MCPConnect, error) {
 	return model.MCPConnect{Name: "Home server", Token: tok, URL: "http://192.168.1.10:8787/mcp", ConfigList: cfgs}, nil
 }
 
+// DataFolders and MoveData pretend there is data to move (preview only).
+func (s *Sample) DataFolders(v model.Settings) model.DataFolders {
+	to := v.DataDir
+	if to == "" {
+		to = s.DefaultDataDir()
+	}
+	return model.DataFolders{From: s.DefaultDataDir(), To: to, Same: to == s.DefaultDataDir(), FromData: true}
+}
+func (s *Sample) MoveData(v model.Settings, progress func(done, total int64)) error {
+	progress(1, 1)
+	return s.SaveSettings(v)
+}
+
 // AddToClaudeDesktop pretends the entry was written (preview only).
 func (s *Sample) AddToClaudeDesktop() model.ClaudeAdd {
 	p := "~/Library/Application Support/Claude/claude_desktop_config.json"

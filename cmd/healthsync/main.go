@@ -30,6 +30,7 @@ import (
 	"github.com/herosizy/healthsync-server/desktop"
 	"github.com/herosizy/healthsync-server/internal/claudecfg"
 	"github.com/herosizy/healthsync-server/internal/cli"
+	"github.com/herosizy/healthsync-server/internal/datamove"
 	"github.com/herosizy/healthsync-server/internal/explain"
 	"github.com/herosizy/healthsync-server/internal/telemetry"
 	"github.com/herosizy/healthsync-server/model"
@@ -198,6 +199,29 @@ func (h *host) AddToClaudeDesktop() model.ClaudeAdd {
 		out.Problem, out.Detail = "failed", err.Error()
 	}
 	return out
+}
+
+// DataFolders looks at the data folder in use and at the one s names.
+func (h *host) DataFolders(s model.Settings) model.DataFolders {
+	from := server.ConfigFromSettings(h.Settings()).DataDir
+	to := server.ConfigFromSettings(s).DataDir
+	return model.DataFolders{From: from, To: to, Same: datamove.Overlap(from, to),
+		FromData: datamove.Inspect(from).HasData, ToData: datamove.Inspect(to).HasData}
+}
+
+// MoveData stops the server (so that the database is at rest), copies the data folder to
+// the one in s and checks the copy, and only then saves s and starts the server there.
+// The old folder is never changed. When the copy fails, what it wrote is removed, the
+// settings stay, and the server starts again where it was.
+func (h *host) MoveData(s model.Settings, progress func(done, total int64)) error {
+	from := server.ConfigFromSettings(h.Settings()).DataDir
+	to := server.ConfigFromSettings(s).DataDir
+	h.stopServer()
+	if _, err := datamove.Copy(from, to, progress); err != nil {
+		h.startServer()
+		return err
+	}
+	return h.SaveSettings(s)
 }
 
 // ---------------------------------------------------------------- server

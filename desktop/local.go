@@ -12,6 +12,14 @@ type Local interface {
 	// AddToClaudeDesktop adds this app as an MCP server to the configuration of the Claude
 	// Desktop on this computer, and says what it did.
 	AddToClaudeDesktop() model.ClaudeAdd
+	// DataFolders says what is in the data folder in use and in the one the settings s
+	// would use, before the folder is changed.
+	DataFolders(s model.Settings) model.DataFolders
+	// MoveData copies the data folder in use to the one in s, checks the copy, and only
+	// then saves s and restarts the server there. The old folder is left as it is; when
+	// the copy fails nothing changes and the server goes on with the old folder.
+	// progress gets the bytes copied so far and the total.
+	MoveData(s model.Settings, progress func(done, total int64)) error
 }
 
 // local is the host's Local side, or nil in the web dashboard.
