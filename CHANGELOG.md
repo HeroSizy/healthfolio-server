@@ -44,6 +44,31 @@ own.
   (7 days); the phone's own profile is then merged into it.
 - The app's API for people is in [docs/people-api.md](docs/people-api.md).
 
+Security:
+
+- An AI assistant's own SQL (`query_sql`) could read the raw pages of the database file
+  through SQLite's built-in `sqlite_dbpage` table, and with them what the server keeps
+  for itself: device names, the hashes of their tokens, addresses, and the names of the
+  family. It now reads from a fixed list only: `records`, `checkup`, `reports`,
+  `sync_log`, `daily` and the `v_*` views, plus the table definitions. Everything else is
+  refused, whatever it is called. If you gave an AI token to a service you do not trust
+  with that, make a new token and revoke the old one.
+- An AI token made for one person could read the whole family's sync history (names,
+  device names, data types) with `query_sql`. It now gets that person's rows only. For
+  such a token, write `sync_log`, not `main.sync_log`. Tokens that see everyone are
+  unchanged.
+- An iPhone you revoked that pairs again no longer gets "Can manage the family" back by
+  itself. It keeps its person and its data; turn the switch on again in the dashboard if
+  you want it to manage the family. This also applies when you revoke and pair your own
+  phone again.
+- The settings an iPhone backs up never hold keys or passwords. Before, a setting with a
+  secret-looking name was dropped only when its value was text; now it is dropped
+  whatever the value is (a list, a number, a group of settings). Token counts such as
+  `maxTokens` are kept.
+- Device and person names lose every invisible character before they are shown in the
+  "Allow this iPhone?" dialog and the dashboard, not only the most common ones. Family
+  and profession emoji in a name now stay in one piece.
+
 ## 0.1.0
 
 The first 0.1 release: one Go window for the desktop app and the web dashboard, with
