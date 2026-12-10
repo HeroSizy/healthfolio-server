@@ -343,7 +343,7 @@ func (a *App) typeLabel(t string) string {
 			return z
 		}
 	}
-	return p
+	return englishType(p)
 }
 
 func plural(n int, zh bool, zhUnit, en string) string {
