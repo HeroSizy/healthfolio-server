@@ -210,6 +210,9 @@ func (a *App) obPair(c *ui.Context, pal *palette) {
 			}
 		})
 	})
+	if b != nil {
+		a.pairHelp(c, pal, b)
+	}
 	a.obButtons(c, a.t("稍后再配对", "Pair Later"), func() { a.ob.step = 3 }, a.t("下一步", "Continue"), true, func() {})
 }
 

@@ -24,6 +24,11 @@ type Sample struct {
 	mcpOff        bool
 	loginItem     bool
 
+	// PairTrouble shows the pairing page as when a phone cannot get through: a VPN's
+	// address beside the home one, and an attempt that was turned away (#pair-trouble).
+	PairTrouble bool
+	addr        string // the address picked for the QR code
+
 	lastSync *model.LogEntry // set by SimulateSync
 	extra    int             // records added by SimulateSync
 	merged   []string        // people merged away
@@ -45,7 +50,7 @@ func (s *Sample) SimulatePair(name string) {
 func NewSample(update func(func())) *Sample {
 	now := time.Now()
 	return &Sample{update: update, devices: []model.Device{
-		{ID: 4, Name: "Lin's iPhone", Created: now.AddDate(0, 0, -3).Format(time.RFC3339), LastSeen: now.Add(-40 * time.Minute).Format(time.RFC3339), LastIP: "192.168.1.51",
+		{ID: 4, Name: "Lin's iPhone", Created: now.AddDate(0, 0, -3).Format(time.RFC3339), LastSeen: now.Add(-5*24*time.Hour - 3*time.Hour).Format(time.RFC3339), LastIP: "192.168.1.51",
 			Scope: "device", Person: "lin", PersonName: "Lin"},
 		{ID: 3, Name: "AI assistant", Created: now.Add(-2 * time.Hour).Format(time.RFC3339), LastSeen: now.Add(-20 * time.Minute).Format(time.RFC3339), LastIP: "192.168.1.20", Scope: "mcp"},
 		{ID: 2, Name: "iPhone", Created: now.AddDate(0, 0, -12).Format(time.RFC3339), LastSeen: now.Add(-3 * time.Minute).Format(time.RFC3339), LastIP: "192.168.1.42",
@@ -108,9 +113,34 @@ func (s *Sample) overview() model.Overview {
 	}
 }
 
+// Addresses and SetAddress make Sample an AddressChooser.
+func (s *Sample) Addresses() []model.Address {
+	out := []model.Address{{IP: "192.168.1.10", Interface: "en0", Kind: "lan"}}
+	if s.PairTrouble {
+		out = append(out, model.Address{IP: "10.8.0.6", Interface: "utun4", Kind: "vpn"})
+	}
+	for i := range out {
+		out[i].Selected = out[i].IP == firstNonEmpty(s.addr, "192.168.1.10")
+	}
+	return out
+}
+
+func (s *Sample) SetAddress(ip string) error {
+	s.addr = ip
+	if s.pair != nil {
+		s.pair.URL = "http://" + ip + ":8787"
+		s.pair.Link = "healthsync://pair?code=" + s.pair.Code + "&name=Mac+mini&url=http%3A%2F%2F" + ip + "%3A8787"
+	}
+	return nil
+}
+
 func (s *Sample) Logs(limit int, before int64, kind string) ([]model.LogEntry, error) {
 	now := time.Now()
 	var out []model.LogEntry
+	if s.PairTrouble && (kind == "" || kind == "pair") {
+		out = append(out, model.LogEntry{ID: 101, Time: now.Add(-2 * time.Minute).Format(time.RFC3339), Kind: "pair", Device: "iPhone",
+			IP: "10.8.0.14", Message: "refused: not from the local network or Tailscale"})
+	}
 	for i := 0; i < 40; i++ {
 		e := model.LogEntry{ID: int64(100 - i), Time: now.Add(-time.Duration(i*47+3) * time.Minute).Format(time.RFC3339), Kind: "ingest", Device: "iPhone",
 			IP: "192.168.1.42", Received: 300 + i*7, Added: 280 + i*5, Bytes: 24_000 + i*900, DurationMS: 4 + i%5, OK: true,

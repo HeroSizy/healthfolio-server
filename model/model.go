@@ -184,6 +184,16 @@ type PairInfo struct {
 	AltURL  string `json:"alt_url,omitempty"` // the Tailscale address, when there is one
 }
 
+// Address is one of the computer's addresses a phone might reach it at, for the pairing QR
+// code. Kind is "lan" (the home network), "vpn" (a tunnel), "tailscale", "virtual" (Docker
+// and virtual machine bridges) or "other"; Selected marks the one the QR code holds.
+type Address struct {
+	IP        string `json:"ip"`
+	Interface string `json:"interface"`
+	Kind      string `json:"kind"`
+	Selected  bool   `json:"selected"`
+}
+
 // PendingPair is a device waiting for someone to allow it to pair without a code.
 type PendingPair struct {
 	ID     string `json:"id"`

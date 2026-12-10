@@ -95,12 +95,18 @@ type App struct {
 	reports    []model.ReportRow
 	pair       *model.PairInfo
 	pairQR     *ui.Bitmap
-	pending    []model.PendingPair
-	mcp        *model.MCPConnect
-	selType    string
-	daily      []model.DailyPoint
-	dayRange   int // index into dayRanges
-	typeFilter string
+	// pairing help (pairhelp.go): since when the current code waits, the last attempt
+	// turned away, the computer's addresses, and whether the checklist was opened by hand
+	pairSince    time.Time
+	pairFail     *model.LogEntry
+	addrs        []model.Address
+	pairHelpOpen bool
+	pending      []model.PendingPair
+	mcp          *model.MCPConnect
+	selType      string
+	daily        []model.DailyPoint
+	dayRange     int // index into dayRanges
+	typeFilter   string
 
 	logList  ui.ListState
 	devList  ui.ListState
@@ -189,12 +195,23 @@ func (a *App) load() {
 	if a.selType != "" {
 		daily, _ = b.Daily(person, a.selType, dayRanges[a.dayRange])
 	}
+	// what the pairing help shows, while someone is pairing
+	var addrs []model.Address
+	var pairFail *model.LogEntry
+	if a.page == "pair" || a.ob.show {
+		if ac, ok := b.(AddressChooser); ok {
+			addrs = ac.Addresses()
+		}
+		pairLogs, _ := b.Logs(20, 0, "pair")
+		pairFail = lastPairFailure(pairLogs, time.Now())
+	}
 	a.host.Update(func() {
 		if a.person != person {
 			return // another person was chosen meanwhile; their load follows
 		}
 		a.noticeChanges(ov, devs)
 		a.ov, a.logs, a.devices, a.reports, a.pending, a.daily = ov, logs, devs, reps, pend, daily
+		a.addrs, a.pairFail = addrs, pairFail
 		a.moreLogs = len(logs) == 200
 		a.setPair(pair)
 		a.decideOnboarding()
@@ -271,6 +288,10 @@ func (a *App) setPair(p *model.PairInfo) {
 	}
 	if a.pair == nil || a.pair.Link != p.Link || a.pairQR == nil {
 		a.pairQR = qrBitmap(p.Link)
+	}
+	if a.pair == nil || a.pair.Code != p.Code {
+		// a new code: the 20 seconds before the checklist opens start again
+		a.pairSince = time.Now()
 	}
 	a.pair = p
 }
@@ -434,6 +455,9 @@ func when(iso string) string {
 	}
 	return t.Format("01-02 15:04")
 }
+
+// DemoPairHelp opens the pairing checklist without the 20 seconds of waiting (preview only).
+func (a *App) DemoPairHelp() { a.pairHelpOpen = true }
 
 // DemoMCP fills the AI assistants page as if a token had just been made (preview only).
 func (a *App) DemoMCP() {

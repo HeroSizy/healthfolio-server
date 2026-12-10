@@ -50,6 +50,7 @@ func Start(cfg *Config, onEvent func(model.LogEntry)) (*Instance, error) {
 		tightenPermissions(cfg.DataDir)
 	}
 	db.onLog = onEvent
+	cfg.pick.set(db.pref(prefLanIP))
 	srv, err := NewServer(cfg, db, token)
 	if err != nil {
 		db.Close()

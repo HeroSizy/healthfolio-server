@@ -30,6 +30,9 @@ type Config struct {
 	// DashboardNoPassword lets other computers open the dashboard without a password
 	// (HEALTHSYNC_DASHBOARD_NO_PASSWORD=1), for a network you trust completely.
 	DashboardNoPassword bool
+
+	// pick is the address chosen on the pairing page for the QR code (addrs.go)
+	pick *addrPick
 }
 
 // env returns the first non-empty variable among names.
@@ -125,6 +128,9 @@ func (c *Config) Prepare() error {
 		c.Name = machineName()
 	}
 	c.PublicURL = strings.TrimSuffix(c.PublicURL, "/")
+	if c.pick == nil {
+		c.pick = &addrPick{}
+	}
 	return os.MkdirAll(c.DataDir, 0o700)
 }
 
@@ -149,7 +155,7 @@ func (c *Config) BaseURL() string {
 	if c.PublicURL != "" {
 		return c.PublicURL
 	}
-	return fmt.Sprintf("http://%s:%d", lanIP(), c.Port)
+	return fmt.Sprintf("http://%s:%d", c.lanIP(), c.Port)
 }
 
 // ---------------------------------------------------------------- token
@@ -206,16 +212,6 @@ func osTag() string {
 		return "windows"
 	}
 	return "linux"
-}
-
-func lanIP() string {
-	// No packet is sent: this just asks the OS which interface it would route through.
-	conn, err := net.Dial("udp4", "10.255.255.255:1")
-	if err != nil {
-		return "127.0.0.1"
-	}
-	defer conn.Close()
-	return conn.LocalAddr().(*net.UDPAddr).IP.String()
 }
 
 func isLAN(ip net.IP) bool {

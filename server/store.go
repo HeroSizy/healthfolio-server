@@ -107,6 +107,25 @@ func (d *DB) SetMCPEnabled(on bool) error {
 	return err
 }
 
+// pref reads a value of the prefs table, "" when it is not there.
+func (d *DB) pref(key string) string {
+	var v string
+	_ = d.sql.QueryRow(`SELECT value FROM prefs WHERE key = ?`, key).Scan(&v)
+	return v
+}
+
+// setPref stores a value in the prefs table; "" removes it.
+func (d *DB) setPref(key, value string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if value == "" {
+		_, err := d.sql.Exec(`DELETE FROM prefs WHERE key = ?`, key)
+		return err
+	}
+	_, err := d.sql.Exec(`INSERT INTO prefs (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
+}
+
 func OpenDB(path string) (*DB, error) {
 	// WAL + busy timeout so other tools (sqlite3, Datasette, scripts) can read while we write.
 	// journal_size_limit: after a checkpoint the WAL file shrinks back to 16 MB instead of

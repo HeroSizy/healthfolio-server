@@ -41,6 +41,7 @@ func (a *App) overviewPage(c *ui.Context, pal *palette) {
 				a.tile(c, pal, "devices", a.t("已配对设备", "Paired devices"), itoa(o.Devices), "", 2)
 				a.tile(c, pal, "reports", a.t("体检报告", "Checkups"), itoa(o.Reports), "", 3)
 			})
+			a.phonesSection(c, pal)
 			// activity
 			a.section(c, pal, a.t("每天的记录", "Records per day"), a.t("最近 30 天，按数据本身的日期", "Last 30 days, by the day they were taken"), nil, func() {
 				a.activityChart(c, pal, o.Activity)
@@ -490,6 +491,7 @@ func (a *App) pairPage(c *ui.Context, pal *palette) {
 					}
 				})
 			})
+			a.pairHelp(c, pal, b)
 			a.devicesSection(c, pal, b)
 		})
 	})

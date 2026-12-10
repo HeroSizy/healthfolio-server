@@ -36,6 +36,8 @@ type palette struct {
 	okSoft      ui.Color
 	danger      ui.Color
 	dangerSoft  ui.Color
+	warn        ui.Color // something to look at, not broken: a phone that stays away
+	warnSoft    ui.Color
 	bar         ui.Color
 	barFail     ui.Color
 }
@@ -65,6 +67,8 @@ var lightPalette = palette{
 	okSoft:      ui.RGBA(52, 199, 89, 0.14),
 	danger:      ui.Hex("#d93a35"),
 	dangerSoft:  ui.RGBA(217, 58, 53, 0.10),
+	warn:        ui.Hex("#b25e00"),
+	warnSoft:    ui.RGBA(255, 159, 10, 0.12),
 	bar:         ui.Hex("#ff2d55"),
 	barFail:     ui.Hex("#d93a35"),
 }
@@ -95,6 +99,8 @@ var darkPalette = palette{
 	okSoft:      ui.RGBA(79, 209, 122, 0.15),
 	danger:      ui.Hex("#ff6961"),
 	dangerSoft:  ui.RGBA(255, 105, 97, 0.14),
+	warn:        ui.Hex("#ffb340"),
+	warnSoft:    ui.RGBA(255, 179, 64, 0.14),
 	bar:         ui.Hex("#ff5c7c"),
 	barFail:     ui.Hex("#ff6961"),
 }

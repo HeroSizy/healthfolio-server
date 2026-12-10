@@ -27,6 +27,8 @@ func main() {
 	}
 	s := desktop.NewSample(update)
 	frag := fragment()
+	// #pair-trouble: the pairing page as when the phone cannot get through
+	s.PairTrouble = strings.Contains(frag, "trouble")
 	app := desktop.New(s, !strings.Contains(frag, "en"))
 	mygo.App.WhenReady(func() {
 		win = mygo.NewWindow(mygo.WindowOptions{Title: "Healthfolio", Width: 1080, Height: 720, Content: ui.View(app.View)})
@@ -51,6 +53,9 @@ func main() {
 			if strings.Contains(frag, p) {
 				app.ShowPage(p)
 				if p == "pair" {
+					if s.PairTrouble {
+						app.DemoPairHelp()
+					}
 					_, _ = s.NewPairCode()
 				}
 				if p == "mcp" && strings.Contains(frag, "token") {

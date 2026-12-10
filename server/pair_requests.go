@@ -33,6 +33,7 @@ const (
 )
 
 var (
+	errBadAddress  = errors.New("not an IP address")
 	errBusy        = errors.New("too many pairing requests are waiting")
 	errRateLimited = errors.New("too many pairing requests from this address")
 )
