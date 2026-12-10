@@ -5,6 +5,27 @@ main. The desktop app shows the section of a new version in its update window.
 
 ## Unreleased
 
+Easier first days: pairing, staying on, and connecting an AI assistant say what is wrong
+instead of failing quietly.
+
+- Start at login: a switch in Settings, and offered on the last step of the first-launch
+  guide. A login launch stays in the menu bar or tray without opening the window.
+- The overview lists each paired iPhone with its last contact, and says so, with the usual
+  causes, when one has not synced for 3 days.
+- Pairing: after 20 seconds without a phone the page lists what to check; it shows the last
+  attempt that was turned away and why; when the computer has several addresses you can pick
+  the one in the QR code (home network before VPN); and it says where to get the iPhone app.
+- AI Assistants: pick your assistant and see only its steps, the simplest first. "Add to
+  Claude Desktop" writes the configuration for you (with a backup). One token per assistant
+  instead of a new one per click, and every connection shows when it was last used.
+- Common errors (port in use, folder not writable, database busy, disk full) are explained in
+  plain words with what to do next.
+- Changing the data folder offers to move the data there: it is copied and checked before
+  the switch, and the old folder is left alone.
+- English data type names are plain words ("Active Energy", not "ActiveEnergyBurned").
+- README: a three-step quick start at the top; Docker first run (pairing from the terminal,
+  the dashboard password, folder ownership) and the full MCP tool list.
+
 Family: one server keeps the health data of several people, each in a database of their
 own.
 

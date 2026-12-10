@@ -12,6 +12,23 @@ HealthSync). Its command-line program, data folder and Docker image keep the nam
 the data in a SQLite database on your computer. It is one binary file or one Docker image.
 It does not use a cloud service. It does not need an account.
 
+## Quick start
+
+1. **Install.** Download Healthfolio for your computer from [Releases](../../releases)
+   (`.dmg` for macOS, `-setup.exe` for Windows, `.deb` or `.tar.gz` for Linux) and open it.
+   It runs in the menu bar or tray; turn on **Start at login** so that it is still there
+   after a restart. On a NAS or a server, use [Docker](#run-with-docker) instead.
+2. **Pair your iPhone.** Install the iPhone app (search the App Store for **Healthfolio**,
+   **健康册** in Chinese). With the iPhone on the same Wi-Fi, open **Pair & Devices** on the
+   computer and scan the QR code with the iPhone camera. The first sync starts by itself.
+   If the phone can't connect, the pairing page lists what to check.
+3. **Connect an AI assistant** (optional). Open **AI Assistants**, pick yours (Claude
+   Desktop, Claude Code, Cursor, VS Code or another one) and follow its steps. For Claude
+   Desktop on the same computer it is one button. Then ask: "How did I sleep this week?"
+
+The rest of this page is reference: every way to run the server, its settings, security,
+and the database and API.
+
 ## Features
 
 - **Dashboard.** The dashboard shows:
@@ -133,6 +150,31 @@ Docker Desktop (Mac and Windows) does not have host networking. On Docker Deskto
 1. Publish the port with `-p 8787:8787`.
 2. Set `HEALTHSYNC_PUBLIC_URL=http://<your-LAN-IP>:8787`.
 3. Pair with the QR code.
+
+#### First run: pair the iPhone
+
+A server in Docker has no window, so pair in one of two ways:
+
+- **In the terminal.** This prints a one-time code and a QR code. Scan it with the iPhone
+  camera:
+
+  ```sh
+  docker exec -it healthsync healthsync-server pair
+  ```
+
+- **In the web dashboard.** The dashboard only opens from another computer when it has a
+  password. Set `HEALTHSYNC_ADMIN_PASSWORD` (add `-e HEALTHSYNC_ADMIN_PASSWORD=...` to
+  `docker run`, or fill it in `docker-compose.yml`), start the container again, open
+  `http://<server-address>:8787/`, and sign in with any user name and that password. Then go
+  to **Pair & devices**.
+
+If the container stops at once with "permission denied", the mounted folder does not belong
+to the container's user. Run `sudo chown -R 1000:1000 ./data` and start it again.
+
+With `docker compose`, the command is `docker compose exec healthsync healthsync-server pair`.
+
+The container uses UTC unless you set `TZ` to your time zone (for example
+`-e TZ=Europe/Berlin`).
 
 ### Build from source
 
@@ -276,19 +318,30 @@ The sync history in the dashboard shows the output and the exit status of the co
 The server supports the [Model Context Protocol](https://modelcontextprotocol.io). All tools
 are read-only:
 
+- `list_people` (the people this server keeps data for)
 - `list_data_types`
 - `daily_summary`
 - `get_records`
 - `get_checkups`
+- `list_checkup_reports` and `get_report_file` (the original PDF or photo of a report)
+- `list_ai_chats` and `get_ai_chat` (conversations with the AI in the iPhone app)
+- `get_app_settings` (the iPhone app's settings)
 - `query_sql` (one SELECT statement on a read-only connection)
+
+The easiest way to connect is the **AI Assistants** page of the desktop app: pick your
+assistant and follow its steps. For Claude Desktop on the same computer, **Add to Claude
+Desktop** writes the entry into `claude_desktop_config.json` for you (it makes a backup first
+and keeps everything else in the file). The sections below do the same by hand.
 
 ### Connect over the network
 
-The network connection uses Streamable HTTP.
+The network connection uses Streamable HTTP. Claude Desktop can only start local programs,
+so over the network it needs Node.js (`npx mcp-remote`); the page shows that configuration.
 
-1. In the dashboard, go to **Pair & devices › AI assistants**.
+1. In the desktop app, go to **AI Assistants** and pick your assistant. In the web
+   dashboard, go to **Pair & devices › AI assistants**.
 2. Click **Create token**.
-3. Copy the command that the dashboard shows. Example for Claude Code:
+3. Copy the command that is shown. Example for Claude Code:
 
    ```sh
    claude mcp add --transport http healthsync http://192.168.1.10:8787/mcp \

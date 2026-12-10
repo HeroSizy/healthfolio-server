@@ -9,6 +9,19 @@
 Healthfolio Server 接收 **健康册（Healthfolio）** iPhone App（原名 HealthSync）发来的 Apple 健康数据。命令行程序、数据文件夹和 Docker 镜像仍然叫 `healthsync-server`，已有的部署不用改。它把数据存在你电脑上的
 SQLite 数据库里。它是一个二进制文件，或一个 Docker 镜像。它不使用云服务。它不需要账号。
 
+## 三步上手
+
+1. **安装。** 在 [Releases](../../releases) 下载适合你电脑的 Healthfolio（macOS 用 `.dmg`，Windows 用
+   `-setup.exe`，Linux 用 `.deb` 或 `.tar.gz`），打开它。它在菜单栏或托盘里运行；打开 **登录时自动启动**，
+   电脑重启后它还在。NAS 或服务器请改用 [Docker](#用-docker-运行)。
+2. **配对 iPhone。** 安装 iPhone App（在 App Store 搜索 **健康册**，英文名 **Healthfolio**）。iPhone 连上同一个
+   Wi-Fi，在电脑上打开 **配对和设备**，用 iPhone 相机扫二维码。第一次同步会自己开始。手机连不上时，配对页面会
+   列出该检查什么。
+3. **连接 AI 助手**（可选）。打开 **AI 助手**，选你用的那个（Claude 桌面版、Claude Code、Cursor、VS Code
+   或其它），按它的步骤做。同一台电脑上的 Claude 桌面版只要点一个按钮。然后问它：“我这周睡得怎么样？”
+
+本页其余部分是参考资料：服务器的各种运行方式、设置、安全，以及数据库和 API。
+
 ## 功能
 
 - **控制面板。** 控制面板显示：
@@ -117,6 +130,27 @@ Docker Desktop（Mac 和 Windows）没有主机网络。在 Docker Desktop 上�
 1. 用 `-p 8787:8787` 发布端口。
 2. 设置 `HEALTHSYNC_PUBLIC_URL=http://<你的局域网 IP>:8787`。
 3. 扫码配对。
+
+#### 第一次运行：配对 iPhone
+
+Docker 里的服务器没有窗口，用下面两种方式之一配对：
+
+- **在终端里。** 这条命令会显示一次性配对码和二维码，用 iPhone 相机扫它：
+
+  ```sh
+  docker exec -it healthsync healthsync-server pair
+  ```
+
+- **在网页控制面板里。** 控制面板设了密码才能从别的电脑打开。设置 `HEALTHSYNC_ADMIN_PASSWORD`（给
+  `docker run` 加 `-e HEALTHSYNC_ADMIN_PASSWORD=...`，或填在 `docker-compose.yml` 里），重新启动容器，打开
+  `http://<服务器地址>:8787/`，用户名随便填，密码填你设的那个。然后进入 **配对与设备**。
+
+如果容器一启动就因为 “permission denied” 退出，说明挂载的文件夹不属于容器里的用户。运行
+`sudo chown -R 1000:1000 ./data` 后再启动。
+
+用 `docker compose` 时，命令是 `docker compose exec healthsync healthsync-server pair`。
+
+不设置 `TZ` 时容器使用 UTC；把它设成你的时区（例如 `-e TZ=Asia/Shanghai`）。
 
 ### 从源码构建
 
@@ -245,19 +279,28 @@ iPhone 不在家时，App 通过 Tailscale App 使用这个地址。
 
 服务器支持 [Model Context Protocol](https://modelcontextprotocol.io)。所有工具都是只读的：
 
+- `list_people`（这台服务器保存了哪些人的数据）
 - `list_data_types`
 - `daily_summary`
 - `get_records`
 - `get_checkups`
+- `list_checkup_reports` 和 `get_report_file`（体检报告的原始 PDF 或照片）
+- `list_ai_chats` 和 `get_ai_chat`（iPhone App 里和 AI 的对话）
+- `get_app_settings`（iPhone App 的设置）
 - `query_sql`（在只读连接上执行一条 SELECT 语句）
+
+最省事的连接方式是桌面 App 的 **AI 助手** 页面：选你用的助手，按它的步骤做。同一台电脑上的 Claude 桌面版，点
+**添加到 Claude 桌面版** 就会把配置写进 `claude_desktop_config.json`（先备份，文件里其它内容原样保留）。下面几节
+是手动做同样的事。
 
 ### 通过网络连接
 
-网络连接使用 Streamable HTTP。
+网络连接使用 Streamable HTTP。Claude 桌面版只能启动本机程序，所以通过网络连接时需要 Node.js
+（`npx mcp-remote`），页面上会给出那份配置。
 
-1. 在控制面板里，进入 **配对与设备 › AI 助手**。
+1. 在桌面 App 里进入 **AI 助手**，选你用的助手。在网页控制面板里，进入 **配对与设备 › AI 助手**。
 2. 点击 **创建令牌**。
-3. 复制控制面板显示的命令。Claude Code 的示例：
+3. 复制显示的命令。Claude Code 的示例：
 
    ```sh
    claude mcp add --transport http healthsync http://192.168.1.10:8787/mcp \
