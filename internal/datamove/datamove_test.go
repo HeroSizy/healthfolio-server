@@ -64,6 +64,28 @@ func TestInspect(t *testing.T) {
 	}
 }
 
+// A copy that is cut short must not leave a folder that looks like Healthfolio data: the
+// database arrives after everything else.
+func TestCopyDatabaseLast(t *testing.T) {
+	src := source(t)
+	write(t, filepath.Join(src, "people", "2", Database), "another person's database")
+	dst := filepath.Join(t.TempDir(), "new")
+	others := int64(len("secret") + len("a report") + len("another person's database"))
+	calls := 0
+	_, err := Copy(src, dst, func(done, total int64) {
+		calls++
+		if done <= others && Inspect(dst).HasData {
+			t.Errorf("health.db is there after %d of %d bytes, before the rest", done, total)
+		}
+	})
+	if err != nil || calls == 0 {
+		t.Fatalf("copy: %v, %d progress calls", err, calls)
+	}
+	if !Inspect(dst).HasData || read(t, filepath.Join(dst, "people", "2", Database)) != "another person's database" {
+		t.Errorf("the finished copy is not complete: %v", tree(t, dst))
+	}
+}
+
 func TestCopy(t *testing.T) {
 	src := source(t)
 	before := tree(t, src)

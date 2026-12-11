@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -168,6 +169,10 @@ func Copy(src, dst string, progress func(done, total int64)) (res Result, err er
 	if err != nil {
 		return res, err
 	}
+	// health.db is what makes a folder a data folder (Inspect), so it is copied last: a
+	// copy that is cut short (the app quit, the power went) then leaves a folder that
+	// is not taken for Healthfolio data, and is never offered as "use the data there".
+	sort.SliceStable(items, func(i, j int) bool { return items[i].rel != Database && items[j].rel == Database })
 	for _, it := range items {
 		if !strings.ContainsRune(it.rel, filepath.Separator) {
 			if _, err := os.Lstat(filepath.Join(dst, it.rel)); err == nil {
