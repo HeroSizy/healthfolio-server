@@ -114,9 +114,15 @@ func parseRange(s string) (refRange, bool) {
 }
 
 // itemKey is what makes an item the same item in another report: the key the app gave
-// it, or its name.
+// it, or its name. The iPhone app has a key of its own only for the few items it can write
+// to Apple Health (height, glucose, …) and sends "other" for every other one, which is
+// most of a lab report: those are told apart by name.
 func itemKey(it model.ReportItem) string {
-	return strings.ToLower(strings.TrimSpace(firstNonEmpty(it.Key, it.Name)))
+	key := strings.ToLower(strings.TrimSpace(it.Key))
+	if key == "" || key == "other" {
+		key = strings.ToLower(strings.TrimSpace(it.Name))
+	}
+	return key
 }
 
 // reading is one item as one report has it.

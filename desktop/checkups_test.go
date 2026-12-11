@@ -161,6 +161,49 @@ func TestBuildHome(t *testing.T) {
 	}
 }
 
+// The iPhone app sends key "other" for every item it cannot write to Apple Health: those
+// are different items, not one item called "other".
+func TestBuildHomeOtherKey(t *testing.T) {
+	app := func(name, key, value, rng, flag string) model.ReportItem {
+		it := item(name, value, "mmol/L", rng, flag)
+		it.Key = key
+		return it
+	}
+	rows := []model.ReportRow{{ID: "a", Date: "2025-01-01"}, {ID: "b", Date: "2026-01-01"}}
+	details := []model.Report{
+		{ID: "a", Date: "2025-01-01", Items: []model.ReportItem{
+			app("Glucose", "glucose", "5.0", "3.9-6.1", "normal"),
+			app("Total cholesterol", "other", "5.0", "<5.2", "normal"),
+			app("LDL", "other", "3.0", "<3.4", "normal"),
+		}},
+		{ID: "b", Date: "2026-01-01", Items: []model.ReportItem{
+			app("Fasting glucose", "glucose", "5.4", "3.9-6.1", "normal"),
+			app("Total cholesterol", "other", "5.9", "<5.2", "high"),
+			app("LDL", " Other ", "3.6", "<3.4", "high"),
+			app("HDL", "other", "0.8", ">1.0", "low"),
+		}},
+	}
+	h := buildHome(rows, details)
+	var att []string
+	for _, a := range h.Attention {
+		att = append(att, a.Item.Name)
+	}
+	if got := fmt.Sprint(att); got != "[Total cholesterol LDL HDL]" {
+		t.Errorf("attention = %s, want every out-of-range item", got)
+	}
+	var tr []string
+	for _, c := range h.Trends {
+		tr = append(tr, fmt.Sprintf("%s:%d", c.Name, len(c.Points)))
+	}
+	// a key of the app's own still joins an item across reports, whatever it is called
+	if got := fmt.Sprint(tr); got != "[Total cholesterol:2 LDL:2 Fasting glucose:2]" {
+		t.Errorf("trends = %s", got)
+	}
+	if _, ok := h.history["other"]; ok {
+		t.Error(`items with key "other" were joined into one item`)
+	}
+}
+
 func TestBuildHomeLimits(t *testing.T) {
 	var rows []model.ReportRow
 	var details []model.Report
