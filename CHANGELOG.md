@@ -3,7 +3,7 @@
 Releases happen on their own: bump `version` in mygo.json, add its section here, push to
 main. The desktop app shows the section of a new version in its update window.
 
-## Unreleased
+## 0.2.0
 
 The overview leads with your checkups instead of sync statistics.
 
@@ -11,7 +11,7 @@ The overview leads with your checkups instead of sync statistics.
   the range, and whether it is high or low. Then the latest reports with how many items are
   out of range, and a few items as small lines from checkup to checkup, the ones out of
   range first.
-- Click an item to see it across all your checkups: a line with the reference range behind
+- Click an item to see it across your latest 8 checkups: a line with the reference range behind
   it, and every result with the report it came from.
 - Syncing is one line at the top: up to date, or what is in the way (a phone that stays
   away, a sync that failed, no phone paired). The phones, the records per day and the
